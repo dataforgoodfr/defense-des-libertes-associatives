@@ -1,6 +1,6 @@
 # Décisions d'architecture
 
-Ce dossier tient le journal des décisions du projet, sous forme d'ADR (Architecture Decision Record) : une décision par fichier, numérotée dans l'ordre où elle est consignée. Il sert à retrouver pourquoi un choix a été fait, quelles options ont été écartées et qui y a participé, avant de le remettre en cause. Les ADR demandés par #41 (stack du site public) et #42 (lecture des cas validés) s'écrivent ici.
+Ce dossier tient le journal des décisions d'architecture du projet, sous forme d'ADR (Architecture Decision Record) : une décision par fichier, numérotée dans l'ordre où elle est consignée. Il sert à retrouver pourquoi un choix a été fait, quelles options ont été écartées et qui y a participé, avant de le remettre en cause. Les ADR demandés par #41 (stack du site public) et #42 (lecture des cas validés) s'écrivent ici.
 
 ## Tenir le journal
 
