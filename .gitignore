@@ -161,6 +161,7 @@ cython_debug/
 
 # Precommit hooks: ruff cache
 .ruff_cache
+
 # Secrets : variantes locales de .env (le modèle .env.example reste versionné)
 .env.*
 !.env.example
