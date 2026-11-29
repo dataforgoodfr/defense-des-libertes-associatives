@@ -7,7 +7,7 @@ Le projet est mené par des bénévoles de Data For Good avec le SMA et l'OLA. C
 Aucun cas, fichier de données (tableurs du SMA ou de l'OLA), export de base, sauvegarde, résultat d'analyse nominatif ni secret n'entre dans le dépôt, même temporairement. Un fichier retiré reste dans l'historique git, dans les forks et dans les clones : le supprimer après coup ne sert à rien.
 
 - Les fichiers de données vivent hors du dépôt, et les scripts reçoivent leur chemin en argument. Le `.gitignore` exclut les formats courants (`*.csv`, `*.xlsx`, `*.ods`, `*.sql`, `data/`…), mais il ne remplace pas la vigilance.
-- Chaque personne crée son propre token NocoDB et le garde dans `~/.config/d4g/nocodb.env` (voir `nocodb/schema/README.md`).
+- Pour lancer les scripts de schéma en local, chaque personne crée son propre token NocoDB et le garde dans `~/.config/d4g/nocodb.env` (voir `nocodb/schema/README.md`).
 - Les variables de l'app NocoDB (`NC_AUTH_JWT_SECRET`, `NC_PUBLIC_URL`…) sont définies dans la configuration Clever Cloud, sur le compte du SMA, jamais dans le dépôt.
 - Le dépôt n'a aucun secret GitHub Actions.
 - Accès : le compte Clever Cloud a été créé par le SMA, qui en gère les autorisations ; les deux tech leads et l'OLA y ont accès. Seuls les administrateurs du dépôt (tech leads et Data For Good) peuvent gérer les secrets GitHub Actions.
