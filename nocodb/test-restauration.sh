@@ -138,7 +138,7 @@ check() {
   [ "$STATUT/$MOTIF" = "À valider/Religion" ] || fail "cas témoin modifié : Statut=$STATUT, motif=$MOTIF"
   echo "option de liste et lien du cas témoin : OK"
 
-  python3 "$REPO/nocodb/schema/apply.py" --dry-run > "$WORK/dry-run.txt" || fail "apply.py --dry-run en erreur"
+  python3 "$REPO/nocodb/schema/apply.py" --dry-run > "$WORK/dry-run.txt" || fail "apply.py --dry-run en erreur : $(tail -2 "$WORK/dry-run.txt")"
   grep -q '^0 change(s) planned' "$WORK/dry-run.txt" || fail "le schéma restauré diffère : $(tail -1 "$WORK/dry-run.txt")"
   echo "schéma identique (apply.py --dry-run : 0 changement) : OK"
 }
