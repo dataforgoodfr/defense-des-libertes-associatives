@@ -1,6 +1,6 @@
 # Défense des libertés culturelles
 
-Base des atteintes aux libertés culturelles recensées par le SMA et l'OLA, qui saisissent les cas dans NocoDB ; le futur site public ne montrera que les cas validés.
+Base des atteintes aux libertés culturelles recensées par le [SMA](https://www.sma-syndicat.org/) (syndicat des musiques actuelles) et l'[OLA](https://libertesassociatives.org/) (observatoire des libertés associatives), qui saisissent les cas dans NocoDB ; le futur site public ne montrera que les cas validés.
 
 ## Liens
 
