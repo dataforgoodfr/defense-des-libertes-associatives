@@ -25,7 +25,12 @@ api() {
 }
 
 # field EXPR : lit le JSON de stdin et affiche data<EXPR>, ex. field "['token']".
-field() { python3 -c "import json,sys; data=json.load(sys.stdin); print(data$1)"; }
+# Réponse vide (appel refusé) ou champ absent : une ligne d'erreur et un code de sortie 1, sans trace Python.
+field() {
+  python3 -c "import json,sys
+try: data = json.load(sys.stdin); print(data$1)
+except (ValueError, LookupError) as e: sys.exit(f'réponse inattendue de l’API : {e!r}')"
+}
 
 # table_id TITRE / link_id ID_TABLE TITRE : identifiants NocoDB d'une table et d'un champ lien.
 table_id() {
@@ -61,7 +66,8 @@ start_nocodb() {
 create_instance() {
   echo "== 1. instance neuve"
   $DC down -v 2>/dev/null || true
-  $DC up -d --build --wait postgres
+  $DC build nocodb  # reconstruit l'image : le test suit le Dockerfile et start-clever.sh actuels
+  $DC up -d --wait postgres
   start_nocodb
 
   # compte admin (session), base, puis jeton d'API utilisé par apply.py et les vérifications
@@ -73,7 +79,8 @@ create_instance() {
 
   printf 'NOCODB_URL=%s\nNOCODB_TOKEN=%s\nNOCODB_BASE_ID=%s\n' "$URL" "$TOKEN" "$BASE" > "$WORK/nocodb.env"
   export NOCODB_ENV="$WORK/nocodb.env"
-  python3 "$REPO/nocodb/schema/apply.py" | tail -1
+  python3 "$REPO/nocodb/schema/apply.py" > "$WORK/apply.txt" || fail "apply.py en erreur : $(tail -2 "$WORK/apply.txt")"
+  tail -1 "$WORK/apply.txt"
 
   # cas témoin avec une option de liste et un lien vers une table de référence
   CAS=$(table_id cas)
@@ -111,7 +118,8 @@ check() {
   echo "mêmes nombres de lignes dans les $(wc -l < "$WORK/lignes-avant.txt" | tr -d ' ') tables : OK"
 
   # avant la connexion par mot de passe, qui invalide les sessions déjà ouvertes
-  ME=$(AUTH_HEADER="xc-auth: $SESSION"; api GET /api/v1/auth/user/me | field ".get('email')")
+  ME=$(AUTH_HEADER="xc-auth: $SESSION"; api GET /api/v1/auth/user/me | field "['email']") \
+    || fail "session ouverte avant la perte refusée"
   [ "$ME" = "$EMAIL" ] || fail "session ouverte avant la perte refusée"
   echo "session ouverte avant la perte toujours valide : OK"
 
@@ -119,16 +127,20 @@ check() {
     || fail "connexion refusée"
   echo "connexion avec l'ancien mot de passe : OK"
 
-  FOUND=$(api GET "/api/v2/tables/$CAS/records?where=(Titre,eq,$MARKER)" | field "['pageInfo']['totalRows']")
+  FOUND=$(api GET "/api/v2/tables/$CAS/records?where=(Titre,eq,$MARKER)" | field "['pageInfo']['totalRows']") \
+    || fail "recherche du cas témoin refusée"
   [ "$FOUND" = 1 ] || fail "cas témoin absent"
   echo "cas témoin retrouvé avec l'ancien jeton : OK"
 
-  STATUT=$(api GET "/api/v2/tables/$CAS/records/$CASE_ID" | field "['Statut']")
-  MOTIF=$(api GET "/api/v2/tables/$CAS/links/$MOTIFS/records/$CASE_ID" | field "['list'][0]['libelle']")
+  STATUT=$(api GET "/api/v2/tables/$CAS/records/$CASE_ID" | field "['Statut']") || fail "statut du cas témoin illisible"
+  MOTIF=$(api GET "/api/v2/tables/$CAS/links/$MOTIFS/records/$CASE_ID" | field "['list'][0]['libelle']") \
+    || fail "motif du cas témoin absent"
   [ "$STATUT/$MOTIF" = "À valider/Religion" ] || fail "cas témoin modifié : Statut=$STATUT, motif=$MOTIF"
   echo "option de liste et lien du cas témoin : OK"
 
-  python3 "$REPO/nocodb/schema/apply.py" --dry-run | tail -1
+  python3 "$REPO/nocodb/schema/apply.py" --dry-run > "$WORK/dry-run.txt" || fail "apply.py --dry-run en erreur"
+  grep -q '^0 change(s) planned' "$WORK/dry-run.txt" || fail "le schéma restauré diffère : $(tail -1 "$WORK/dry-run.txt")"
+  echo "schéma identique (apply.py --dry-run : 0 changement) : OK"
 }
 
 # --- Déroulé ----------------------------------------------------------------
