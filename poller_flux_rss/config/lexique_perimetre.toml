@@ -1,0 +1,96 @@
+# Périmètre de l'observatoire : cas survenus en France, articles en
+# français. Lexique lu par scoring/perimetre.py ; une cible hors
+# périmètre est écartée quel que soit son score (raison tracée dans
+# scores_criteres, critère « hors périmètre »). Modifiable sans toucher
+# au code ; relancer ensuite
+#   uv run python scoring/nlp_scoring.py --moteur v2
+# pour recalculer les statuts.
+#
+# Les villes étrangères reconnues comme LIEU de l'événement sont dans
+# config/lexiques_extraction.toml, section [villes_etrangeres] (partagée
+# avec l'extraction de la commune).
+
+# ------------------------------------------------------------------
+# Pays : formes qui situent l'action (« en Belgique », « au Québec »).
+# Seules les tournures locatives comptent, pas les gentilés : un
+# « artiste algérien » programmé à Marseille reste dans le périmètre.
+#
+# Volontairement ABSENTS : les pays surtout cités comme CONTEXTE d'un
+# cas français (motif « Contexte géopolitique ») — Israël, Palestine,
+# Gaza, Ukraine, Russie, Iran, Liban, Syrie. « Concert annulé après des
+# propos sur la guerre en Ukraine » ne doit pas être écarté.
+# ------------------------------------------------------------------
+[pays]
+"Belgique" = ["en Belgique", "en Wallonie", "en Flandre", "en Fédération Wallonie-Bruxelles"]
+"Suisse" = ["en Suisse", "en Suisse romande"]
+"Luxembourg" = ["au Luxembourg", "au Grand-Duché"]
+"Monaco" = ["à Monaco", "en Principauté"]
+"Canada" = ["au Canada", "au Québec", "en Ontario", "au Nouveau-Brunswick"]
+"États-Unis" = ["aux États-Unis", "aux Etats-Unis", "en Floride", "au Texas", "en Californie"]
+"Royaume-Uni" = ["au Royaume-Uni", "en Angleterre", "en Écosse", "en Ecosse", "en Grande-Bretagne"]
+"Irlande" = ["en Irlande"]
+"Allemagne" = ["en Allemagne"]
+"Autriche" = ["en Autriche"]
+"Italie" = ["en Italie"]
+"Espagne" = ["en Espagne", "en Catalogne"]
+"Portugal" = ["au Portugal"]
+"Pays-Bas" = ["aux Pays-Bas"]
+"Danemark" = ["au Danemark"]
+"Suède" = ["en Suède"]
+"Norvège" = ["en Norvège"]
+"Pologne" = ["en Pologne"]
+"Hongrie" = ["en Hongrie"]
+"Roumanie" = ["en Roumanie"]
+"Grèce" = ["en Grèce"]
+"Serbie" = ["en Serbie"]
+"Géorgie" = ["en Géorgie"]
+"Turquie" = ["en Turquie"]
+"Algérie" = ["en Algérie"]
+"Maroc" = ["au Maroc"]
+"Tunisie" = ["en Tunisie"]
+"Égypte" = ["en Égypte", "en Egypte"]
+"Sénégal" = ["au Sénégal"]
+"Côte d'Ivoire" = ["en Côte d'Ivoire"]
+"Mali" = ["au Mali"]
+"Burkina Faso" = ["au Burkina Faso", "au Burkina"]
+"Niger" = ["au Niger"]
+"Cameroun" = ["au Cameroun"]
+"RD Congo" = ["en RDC", "en République démocratique du Congo", "au Congo"]
+"Gabon" = ["au Gabon"]
+"Bénin" = ["au Bénin"]
+"Togo" = ["au Togo"]
+"Madagascar" = ["à Madagascar"]
+"Haïti" = ["en Haïti", "à Haïti"]
+"Mexique" = ["au Mexique"]
+"Brésil" = ["au Brésil"]
+"Chine" = ["en Chine"]
+"Japon" = ["au Japon"]
+"Thaïlande" = ["en Thaïlande"]
+
+# ------------------------------------------------------------------
+# Médias étrangers : suffixes de domaine (pays) et domaines de médias
+# étrangers sans suffixe national. Un média étranger seul ne suffit
+# pas à écarter (il couvre aussi des cas français) : il s'ajoute aux
+# autres indices (voir scoring/perimetre.py).
+# ------------------------------------------------------------------
+[medias]
+suffixes = [".be", ".ch", ".ca", ".lu", ".mc", ".dz", ".ma", ".tn", ".sn", ".ci", ".cm", ".cd", ".ga", ".bj", ".tg", ".ml", ".bf", ".ne", ".mg", ".ht"]
+domaines = ["ledevoir.com", "journaldemontreal.com", "journaldequebec.com", "jeuneafrique.com", "tsa-algerie.com", "elwatan.com", "hespress.com", "kapitalis.com", "lorientlejour.com"]
+
+# ------------------------------------------------------------------
+# Repères français : festivals, lieux et institutions qui situent un
+# article en France même si une ville étrangère y domine (« Kneecap au
+# tribunal à Londres avant son passage à Rock en Seine »). Un repère
+# présent dans le titre ou le texte garde l'article dans le périmètre.
+# Cherchés en mots entiers, casse ignorée.
+# ------------------------------------------------------------------
+[france]
+reperes = [
+  "Rock en Seine", "Hellfest", "Eurockéennes", "Trans Musicales", "Actoral",
+  "Fête de la musique", "Festival d'Avignon", "Jardin du Michel", "Antifa Fest",
+  "Scopitone", "Musiks", "Printemps de Bourges", "Francofolies",
+  "Vieilles Charrues", "Solidays", "Rencontres d'Arles", "Festival de Cannes",
+  "Festival d'Angoulême", "Fourvière", "Palais de Tokyo", "Bataclan", "Olympia",
+  "Mucem", "Quai Branly", "Centre Pompidou", "Comédie-Française",
+  "Rassemblement national", "Conseil d'État", "Arcom", "DRAC",
+]

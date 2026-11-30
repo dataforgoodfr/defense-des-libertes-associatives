@@ -1,0 +1,91 @@
+﻿critère;poids pre_source;poids source
+mot:mairie/maire;1.884;0.371
+mot:subvention;1.43;0.511
+titre:auteur;1.108;0.827
+cooc:entrave+culture dans le titre;1.029;0.153
+mot:déprogramm;0.946;0.274
+titre:reaction;0.907;0.858
+mot:pièce de théâtre;0.761;0.001
+mot:subvention coupée;0.752;0.073
+mot:suspend;0.735;0.276
+titre:entrave;0.724;0.434
+titre:culture;0.692;1.416
+nb familles entrave;0.633;0.0
+mot:entrave;0.628;0.0
+mot:concert;0.619;0.752
+mot:liberté de création;0.599;0.0
+mot:polémique;0.589;0.248
+mot:annul;0.493;0.593
+mot:retir;0.486;0.0
+mot:théâtre;0.435;0.0
+mot:groupe (artiste);0.434;0.465
+mot:région/département;0.379;0.221
+mot:menac;0.372;0.591
+cooc:entrave+culture même phrase;0.362;0.0
+mot:lecture;0.362;0.0
+mot:tribunal/justice;0.356;-0.628
+mot:demande l'annulation;0.348;0.0
+mot:artiste;0.344;0.0
+mot:élu/député;0.28;0.0
+mot:exposition;0.267;0.0
+mot:privé de;0.224;0.404
+mot:dénonc;0.201;0.045
+mot:interromp;0.197;0.28
+mot:festival;0.176;0.313
+nb familles culture;0.117;0.0
+mot:censur;0.111;0.0
+mot:critiqu;0.108;-1.191
+mot:militants/collectif;0.08;0.685
+mot:convention rompue;0.032;0.049
+mot:résili;0.026;0.0
+mot:fermeture;0.007;0.0
+mot:spectacle;0.0;0.0
+mot:œuvre;0.0;0.0
+mot:cinéma/film;0.0;0.0
+mot:livre;0.0;0.0
+mot:musée/galerie;0.0;0.0
+mot:opéra;0.0;0.0
+mot:danse;0.0;0.14
+mot:rap/rappeur;0.0;1.128
+mot:chanteur;0.0;0.0
+mot:musique;0.0;0.0
+mot:humoriste;0.0;0.0
+mot:comédien;0.0;0.0
+mot:metteur en scène;0.0;0.102
+mot:drag;0.0;1.878
+mot:street art/fresque;0.0;0.0
+mot:programmation;0.0;0.0
+mot:culture (générique);0.0;0.255
+mot:interdi;0.0;0.0
+mot:perturb;0.0;0.623
+mot:sabot;0.0;1.154
+mot:vandal/saccag;0.0;0.0
+mot:boycott;0.0;0.0
+mot:pression;0.0;0.219
+mot:intimid/harcèl;0.0;0.0
+mot:supprim;0.0;0.0
+mot:empêch;0.0;0.0
+mot:refusé;0.0;0.0
+mot:refuse de payer/programmer;0.0;0.989
+mot:ciblé;0.0;0.471
+mot:cachet;0.0;0.0
+mot:agress;0.0;0.0
+mot:dégrad;0.0;0.0
+mot:préfet;0.0;0.0
+mot:ministre;0.0;0.0
+cooc:auteur+entrave même phrase;0.0;0.417
+seul:entrave sans culture;0.0;0.0
+texte vide;0.0;-0.034
+mot:billetterie/travaux;-0.002;-1.499
+mot:faits divers;-0.007;-0.264
+mot:soutien;-0.021;0.4
+mot:météo/santé;-0.032;-1.069
+mot:budget général;-0.037;-0.869
+mot:sport;-0.082;-0.306
+seul:réaction sans entrave;-0.091;0.0
+mot:condamn;-0.135;-0.898
+mot:grève/social;-0.155;-0.525
+seul:culture sans entrave;-0.311;0.0
+mot:analyse/débat;-0.477;-0.29
+mot:annule de lui-même;-0.555;-1.545
+titre:negatif;-1.038;-0.875

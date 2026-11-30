@@ -1,0 +1,340 @@
+# Lexiques de l'extraction des champs de la grille des cas
+# (scoring/extraction_grille.py).
+#
+# Motifs : expressions régulières insensibles à la casse, écrites entre
+# apostrophes '...' (ou '''...''' quand le motif contient une apostrophe).
+# {AUTORITE} est remplacé par le motif « autorite » ci-dessous.
+# Poids : 4 = indice fort, 1 = indice faible ; pour chaque champ, la
+# valeur au plus gros total gagne (un motif trouvé aussi dans le titre
+# compte double).
+# Les valeurs (types d'entrave, motifs, secteurs, conséquences) doivent
+# être celles de la grille (cas/cas_entrave.py) : un test le vérifie.
+# Après modification : uv run python scoring/nlp_scoring.py --extraction-seule
+# puis rapports_validation.py --rapport comparaison_extractions.
+
+# autorités publiques (une décision d'autorité = « Juridique et réglementaire »)
+autorite = '(?:maire|mairie|municipalit[ée]|ville|pr[ée]f(?:et|[èe]te|ecture)|minist(?:re|[èe]re)|gouvernement|[ÉE]tat|r[ée]gion|d[ée]partement|m[ée]tropole|agglo\w*)'
+
+# indices d'une suite judiciaire
+judiciaire = 'recours|tribunal|justice|plainte|condamn|jug[ée]|r[ée]f[ée]r[ée]|enqu[êe]te|parquet|proc[èe]s'
+
+# signaux de motif ABSENTS de la grille : motif laissé « (à préciser) » + note
+motif_hors_liste = [
+  { note = "accusations de violences sexuelles (VSS)", motif = 'violences? sexuelles|agressions? sexuelles|\bviols?\b|\bvss\b|violences? conjugales|harc[eè]lement sexuel' },
+]
+
+# conséquences ABSENTES de la grille : signalées en note
+consequence_hors_liste = [
+  { note = "retrait ou modification d'œuvre", motif = '''affiche\w* censur|censur\w* (?:de )?(?:son |l')?affiche|paroles censur|d[ée]croch|retir\w+ (?:de la vente|des biblioth|du catalogue)|sc[èe]ne supprim|nouvelle affiche|censur\w* (?:la |une )?vid[ée]o|censure le nom''' },
+  { note = "maintien de l'événement / de l'œuvre", motif = 'finalement maintenu|restera finalement|reste programm|aura (?:finalement |bien )?lieu|maintient' },
+]
+
+# conséquences : la valeur la plus présente gagne, la priorité départage les égalités
+consequences = [
+  { valeur = "Déplacement d'événement (date/lieu)", motif = 'd[ée]plac[ée]|d[ée]localis|report[ée]|reprogramm|accueillera', priorite = 7 },
+  { valeur = "Sabotage/trouble de l'événement", motif = 'interromp|interruption|perturb|sabot|vandalis|d[ée]grad|arrach|saccag', priorite = 6 },
+  { valeur = "Retrait de subvention ou de rémunération", motif = 'subvention|cachet|refuse de payer|r[ée]mun[ée]ration|financement|fonds', priorite = 5 },
+  { valeur = "Retrait de locaux", motif = 'locaux|priv[ée]e? de salle|refus\w* (?:de )?(?:la |une )?salle|ferme\w* .{0,30}espace|expuls', priorite = 5 },
+  { valeur = "Annulation d'événement", motif = '''annul|d[ée]programm|interdi|n'a pas pu avoir lieu|ne se tiendra pas''', priorite = 4 },
+  { valeur = "Déploiement de système de police renforcé", motif = '''dispositif (?:de s[ée]curit[ée]|policier)|protection polici[èe]re|s[ée]curit[ée] renforc|forces de l'ordre''', priorite = 3 },
+  { valeur = "Diffamation et menaces", motif = 'menac|diffam|insult|harc[eè]l|p[ée]dophil|accus', priorite = 2 },
+]
+
+# pays reconnus (hors France)
+pays = ["Belgique", "Suisse", "Canada", "Espagne", "Royaume-Uni", "Allemagne", "Italie", "États-Unis", "Etats-Unis", "Thaïlande", "Tunisie", "Liban", "Russie", "Égypte", "Iran", "Maroc", "Serbie", "Danemark", "Floride", "Mexique", "Chine", "Turquie", "Ontario"]
+
+# festivals connus (structure ciblée « Organisateur/ice »)
+festivals = ["Rock en Seine", "Hellfest", "Eurockéennes", "Trans Musicales", "Sakifo", "Heavy Week-End", "Actoral", "Fête de la musique", "Nuit Blanche", "Festival d'Avignon", "Jardin du Michel", "Galettes du monde", "Antifa Fest", "Golden Coast", "Scopitone", "Bien l'bourgeon", "Étrange Grande", "Musiks", "Carpentras fait son cinéma", "Fil en musique", "Mois de la photo", "Palais de Tokyo", "Bataclan", "Zénith", "Place des Arts", "Smithsonian", "Macba", "MACBA", "Mucem", "Quai Branly", "Fourvière"]
+
+# partis et mouvances : orientation (libellé des 17 orientations, vide si seule
+# la famille est connue), famille, sensible_casse (sigles : RN, LFI...)
+partis = [
+  { motif = '\bRN\b|\bFN\b', orientation = "Rassemblement national", famille = "Extrême droite", sensible_casse = true },
+  { motif = 'Rassemblement national|Front national', orientation = "Rassemblement national", famille = "Extrême droite", sensible_casse = false },
+  { motif = 'Reconqu[êe]te', orientation = "Reconquête", famille = "Extrême droite", sensible_casse = false },
+  { motif = '\bUDR\b', orientation = "UDR", famille = "Extrême droite", sensible_casse = true },
+  { motif = 'Identit[ée][- ]Libert[ée]s', orientation = "Identité-Libertés", famille = "Extrême droite", sensible_casse = false },
+  { motif = 'Civitas|extr[êe]me[- ]droite|ultra[- ]droite|identitaires?|n[ée]onazi|catholiques? (?:int[ée]gristes?|identitaires?|traditionalistes?)|int[ée]gristes? catholiques?|cathos? identitaires|Riposte catholique', orientation = "", famille = "Extrême droite", sensible_casse = false },
+  { motif = '\bLR\b', orientation = "LR", famille = "Droite", sensible_casse = true },
+  { motif = 'Les R[ée]publicains', orientation = "LR", famille = "Droite", sensible_casse = false },
+  { motif = '\bDVD\b', orientation = "Divers droite", famille = "Droite", sensible_casse = true },
+  { motif = 'divers droite', orientation = "Divers droite", famille = "Droite", sensible_casse = false },
+  { motif = 'Nouvelle [ÉE]nergie', orientation = "Nouvelle Énergie", famille = "Droite", sensible_casse = false },
+  { motif = 'Horizons', orientation = "Horizons", famille = "Centre", sensible_casse = false },
+  { motif = 'Renaissance|macroniste', orientation = "Renaissance", famille = "Centre", sensible_casse = false },
+  { motif = '\bEPR\b|\bUDI\b', orientation = "UDI", famille = "Centre", sensible_casse = true },
+  { motif = 'MoDem|divers centre', orientation = "Divers centre", famille = "Centre", sensible_casse = false },
+  { motif = '\bPS\b', orientation = "PS", famille = "Gauche", sensible_casse = true },
+  { motif = 'socialiste', orientation = "PS", famille = "Gauche", sensible_casse = false },
+  { motif = '\bPCF\b', orientation = "PCF", famille = "Gauche", sensible_casse = true },
+  { motif = 'communiste', orientation = "PCF", famille = "Gauche", sensible_casse = false },
+  { motif = '\bLFI\b', orientation = "LFI", famille = "Gauche", sensible_casse = true },
+  { motif = 'insoumis|France insoumise', orientation = "LFI", famille = "Gauche", sensible_casse = false },
+  { motif = 'divers gauche', orientation = "Divers gauche", famille = "Gauche", sensible_casse = false },
+  { motif = 'extr[êe]me[- ]gauche|ultra[- ]gauche|antifas?\b|\bNPA\b', orientation = "", famille = "Gauche", sensible_casse = false },
+  { motif = '\bEELV\b', orientation = "EELV", famille = "Écologiste", sensible_casse = true },
+  { motif = '[ée]cologistes?\b|Les Verts', orientation = "EELV", famille = "Écologiste", sensible_casse = false },
+  { motif = 'sans [ée]tiquette', orientation = "Sans étiquette", famille = "Autre", sensible_casse = false },
+]
+
+# Types d'entrave : valeur de la grille -> motifs pondérés
+[types_entrave]
+"Financière et matérielle" = [
+  { motif = 'subvention', poids = 4 },
+  { motif = 'financement|soutien financier|aides? publiques?|fonds\b', poids = 2 },
+  { motif = 'cachet', poids = 4 },
+  { motif = 'refuse de payer|rémunération', poids = 4 },
+  { motif = 'convention', poids = 2 },
+  { motif = 'retir\w* son soutien', poids = 3 },
+  { motif = 'locaux|priv[ée]e? de salle|refus\w* (?:de )?(?:la |une )?salle|ferme\w* .{0,30}espace', poids = 3 },
+]
+"Juridique et réglementaire" = [
+  { motif = 'interdi[ts]|interdiction', poids = 4 },
+  { motif = 'arr[êe]t[ée] (?:pr[ée]fectoral|municipal)', poids = 4 },
+  { motif = '\b{AUTORITE}\b[^.]{0,40}\b(?:annul|d[ée]programm|interdi|censur)', poids = 4 },
+  { motif = '''(?:annul|d[ée]programm|interdi|censur)\w*[^.]{0,40}\bpar (?:la |le |l'|une |un )?(?:nouve(?:au|lle) )?{AUTORITE}''', poids = 4 },
+  { motif = 'd[ée]programm', poids = 1 },
+  { motif = '''contrat d'engagement r[ée]publicain|\bCER\b|pass culture|in[ée]ligible''', poids = 4 },
+  { motif = 'tribunal|justice|proc[èe]s|poursuit|condamn|mis en examen', poids = 1 },
+]
+"Symbolique et disqualification" = [
+  { motif = 'pression', poids = 4 },
+  { motif = 'campagne|polémique|controvers', poids = 2 },
+  { motif = 'menac', poids = 3 },
+  { motif = 'boycott|p[ée]tition', poids = 3 },
+  { motif = '''demande\w* (?:l'annulation|l'interdiction|au chanteur d'annuler)|veu\w+ faire annuler|exig\w+ l'annulation''', poids = 4 },
+  { motif = 'harc[eè]l|intimid|d[ée]nigr|diffam|accus|instrumentalis|cibl[ée]', poids = 3 },
+  { motif = 'censur', poids = 2 },
+  { motif = 'critiques?|d[ée]non', poids = 1 },
+  { motif = 'autocensur', poids = 4 },
+]
+"Policière et physique" = [
+  { motif = 'perturb', poids = 4 },
+  { motif = 'interromp|interruption', poids = 4 },
+  { motif = 'sabot', poids = 4 },
+  { motif = 'vandalis', poids = 4 },
+  { motif = 'd[ée]grad', poids = 3 },
+  { motif = 'agress', poids = 4 },
+  { motif = 'arrach', poids = 4 },
+  { motif = 'saccag', poids = 4 },
+  { motif = '''police|gendarm|forces de l'ordre|CRS|interpell|antiterroris''', poids = 3 },
+  { motif = 'manifest\w+ (?:devant|contre)', poids = 2 },
+]
+
+# Motifs : valeur de la grille -> motifs pondérés
+[motifs]
+"Contenu ou esthétique de l'œuvre" = [
+  { motif = 'contenu|esth[ée]tique|art pur|choquant|provoc|scandaleu', poids = 3 },
+  { motif = 'nudit[ée]|\bnus?\b|[ée]rot|porn|sodomis', poids = 4 },
+  { motif = '''titre (?:de l'exposition|du spectacle)|nom de l'exposition|paroles|sc[èe]ne (?:violente|choquante)''', poids = 3 },
+  { motif = 'profanation|blasph', poids = 2 },
+]
+"Engagement politique" = [
+  { motif = 'politique', poids = 2 },
+  { motif = 'militant|engag[ée]', poids = 2 },
+  { motif = 'anti-?police|anti-?syst[èe]me|antifas|r[ée]volution', poids = 4 },
+  { motif = 'propos (?:injurieux|politiques)|positions politiques|valeurs incompatibles', poids = 4 },
+  { motif = 'migrant|clandestin|exil', poids = 2 },
+  { motif = 'algues vertes|[ée]colog|Amazon\b', poids = 2 },
+  { motif = 'clivant', poids = 2 },
+  { motif = 'colonis', poids = 2 },
+]
+"Contexte géopolitique" = [
+  { motif = 'gaza|palestin|isra[ëe]l|hamas|7-octobre|sionis|kneecap|netanyahou|liens? avec isra', poids = 4 },
+  { motif = 'russ|ukrain|p[ée]kin|chin[eo]', poids = 3 },
+]
+"Trouble à l'ordre public / non-respect du CER ou de la neutralité" = [
+  { motif = 'ordre public|troubles?|trouble des consciences', poids = 4 },
+  { motif = 's[ée]curit[ée]|aucun risque|risques?', poids = 3 },
+  { motif = '''contrat d'engagement r[ée]publicain|\bCER\b|neutralit[ée]|la[ïi]cit[ée]''', poids = 4 },
+  { motif = 'incidents?|d[ée]bordements?', poids = 2 },
+]
+"Religion" = [
+  { motif = '[ée]glise|cath[ée]drale|basilique|abbatiale|couvent|chapelle', poids = 3 },
+  { motif = 'catholique|cathos?\b|int[ée]gris|civitas|chr[ée]tien|[ée]v[êe]que|dioc[èe]se|paroiss', poids = 4 },
+  { motif = 'blasph|profan|sacr[ée]|fils de dieu', poids = 3 },
+  { motif = 'tapis de pri[èe]re|islam|musulman|religi', poids = 3 },
+]
+"Genre et sexualités" = [
+  { motif = 'drag|lgbt|queer|\btrans\b|transgenre|genre\b|fiert[ée]s', poids = 4 },
+  { motif = 'clitoris|sexualit|homosex|homophob', poids = 4 },
+]
+"Origines, racisme" = [
+  { motif = 'antis[ée]mit|juive?s?\b', poids = 4 },
+  { motif = 'racis|haine raciale|discrimination|origines', poids = 4 },
+  { motif = 'complot', poids = 3 },
+  { motif = 'n[ée]onazi|salut nazi|apologie', poids = 4 },
+  { motif = 'islamophob', poids = 3 },
+]
+"Contraintes budgétaires ou matérielles" = [
+  { motif = 'budg[ée]t', poids = 3 },
+  { motif = 'raisons? (?:budg[ée]taires?|financi[èe]res?|mat[ée]rielles?)|co[ûu]t|[ée]conomies|logistique', poids = 3 },
+  { motif = 'argent public|caillou|rembourser', poids = 3 },
+]
+
+# Secteurs : valeur de la grille -> motifs pondérés
+[secteurs]
+"Musique" = [
+  { motif = 'concert', poids = 4 },
+  { motif = 'rappeu|\brap\b|chanteu|chanson|\bdj\b|musique|musicien|orchestre|choriste|album|orgue|groupe\b|dancefloor|rock', poids = 3 },
+]
+"Théâtre" = [
+  { motif = 'th[ée][âa]tre(?! de rue)|pi[èe]ce\b|com[ée]dien|metteu\w+ en sc[èe]ne|dramaturg', poids = 3 },
+  { motif = 'spectacle', poids = 1 },
+]
+"Danse" = [
+  { motif = 'danse|chor[ée]graph|danseu|ballet', poids = 4 },
+]
+"Arts visuels" = [
+  { motif = '''exposition|\bexpo\b|œuvre|oeuvre|tableau|peint|photograph|sculpt|street art|fresque|graff|galerie|centre d'art|installation|biennale|mus[ée]e|statue|nuit blanche|murs? d'expression''', poids = 3 },
+  { motif = 'affiche', poids = 1 },
+]
+"Cinéma" = [
+  { motif = '\bfilm|cin[ée]ma|projection|r[ée]alisat|documentaire|court-m[ée]trage|cin[ée]aste', poids = 3 },
+]
+"Livre" = [
+  { motif = '\blivre|roman|[ée]crivain|autrice|[ée]diteur|[ée]dition|biblioth|m[ée]diath|lecture|po[èe]te|po[ée]sie|\bbd\b|librair', poids = 3 },
+]
+"Humour" = [
+  { motif = 'humoriste|one-man|sketch|blague|stand-up|comedy club', poids = 4 },
+]
+"Arts de la rue" = [
+  { motif = 'th[ée][âa]tre de rue|arts? de la rue|cirque|d[ée]ambulation|spectacle de rue|parade', poids = 4 },
+]
+"Médias" = [
+  { motif = '[ée]mission|radio|t[ée]l[ée]vision|cha[îi]ne|chroniqu|podcast|youtubeu|cr[ée]ateurs? de contenu|masque et la plume', poids = 3 },
+]
+
+# personnes connues -> orientation (à compléter ; à terme : Répertoire national des élus)
+[personnes]
+"Laurent Wauquiez" = "LR"
+"Valérie Pécresse" = "LR"
+"Christelle Morançais" = "Horizons"
+"Martine Vassal" = "Divers droite"
+"David Lappartient" = "LR"
+"Renaud Muselier" = "Renaissance"
+"Éric Ciotti" = "UDR"
+"Bruno Retailleau" = "LR"
+"Jean-Luc Moudenc" = "Divers droite"
+"Allan Brunon" = "LFI"
+"Didier Lallemand" = "UDR"
+"Romain Lemoigne" = "Rassemblement national"
+"Ludovic Fagaut" = "LR"
+"Franck Leroy" = "Horizons"
+"Jean-Pierre Barbier" = "LR"
+"Robert Ménard" = "Divers droite"
+"Louis Aliot" = "Rassemblement national"
+"Guy Lefrand" = "LR"
+"David Lisnard" = "Nouvelle Énergie"
+"Marion Maréchal" = "Identité-Libertés"
+"Rachida Dati" = "LR"
+"Sarah Knafo" = "Reconquête"
+"Éric Zemmour" = "Reconquête"
+
+# villes étrangères -> pays
+[villes_etrangeres]
+"Bruxelles" = "Belgique"
+"Uccle" = "Belgique"
+"Charleroi" = "Belgique"
+"Liège" = "Belgique"
+"Genève" = "Suisse"
+"Lausanne" = "Suisse"
+"Bâle" = "Suisse"
+"Sion" = "Suisse"
+"Montréal" = "Canada"
+"Québec" = "Canada"
+"Victoriaville" = "Canada"
+"Vancouver" = "Canada"
+"Barcelone" = "Espagne"
+"Madrid" = "Espagne"
+"Londres" = "Royaume-Uni"
+"Berlin" = "Allemagne"
+"Bangkok" = "Thaïlande"
+"Djerba" = "Tunisie"
+"Beyrouth" = "Liban"
+"Moscou" = "Russie"
+"Washington" = "États-Unis"
+"New York" = "États-Unis"
+"Venise" = "Italie"
+"Tbilissi" = "Géorgie"
+# villes étrangères ajoutées pour le contrôle du périmètre (cas hors de
+# France, scoring/perimetre.py) ; une ville homonyme d'une commune
+# française (Laval, Vienne, Valence, Fribourg...) n'est pas reprise :
+# la commune française l'emporterait de toute façon
+"Namur" = "Belgique"
+"Mons" = "Belgique"
+"Anvers" = "Belgique"
+"Gand" = "Belgique"
+"Louvain" = "Belgique"
+"Tournai" = "Belgique"
+"Ixelles" = "Belgique"
+"Schaerbeek" = "Belgique"
+"Molenbeek" = "Belgique"
+"Zurich" = "Suisse"
+"Berne" = "Suisse"
+"Neuchâtel" = "Suisse"
+"Montreux" = "Suisse"
+"Lugano" = "Suisse"
+"Ottawa" = "Canada"
+"Toronto" = "Canada"
+"Gatineau" = "Canada"
+"Sherbrooke" = "Canada"
+"Trois-Rivières" = "Canada"
+"Longueuil" = "Canada"
+"Saguenay" = "Canada"
+"Moncton" = "Canada"
+"Esch-sur-Alzette" = "Luxembourg"
+"Alger" = "Algérie"
+"Oran" = "Algérie"
+"Annaba" = "Algérie"
+"Tizi Ouzou" = "Algérie"
+"Béjaïa" = "Algérie"
+"Casablanca" = "Maroc"
+"Rabat" = "Maroc"
+"Marrakech" = "Maroc"
+"Fès" = "Maroc"
+"Tanger" = "Maroc"
+"Agadir" = "Maroc"
+"Tunis" = "Tunisie"
+"Sfax" = "Tunisie"
+"Sousse" = "Tunisie"
+"Dakar" = "Sénégal"
+"Abidjan" = "Côte d'Ivoire"
+"Bamako" = "Mali"
+"Ouagadougou" = "Burkina Faso"
+"Niamey" = "Niger"
+"Yaoundé" = "Cameroun"
+"Douala" = "Cameroun"
+"Kinshasa" = "RD Congo"
+"Brazzaville" = "Congo"
+"Libreville" = "Gabon"
+"Cotonou" = "Bénin"
+"Lomé" = "Togo"
+"Conakry" = "Guinée"
+"Antananarivo" = "Madagascar"
+"Port-au-Prince" = "Haïti"
+"Rome" = "Italie"
+"Milan" = "Italie"
+"Naples" = "Italie"
+"Florence" = "Italie"
+"Turin" = "Italie"
+"Lisbonne" = "Portugal"
+"Amsterdam" = "Pays-Bas"
+"Rotterdam" = "Pays-Bas"
+"Munich" = "Allemagne"
+"Hambourg" = "Allemagne"
+"Cologne" = "Allemagne"
+"Francfort" = "Allemagne"
+"Varsovie" = "Pologne"
+"Prague" = "République tchèque"
+"Budapest" = "Hongrie"
+"Athènes" = "Grèce"
+"Stockholm" = "Suède"
+"Copenhague" = "Danemark"
+"Oslo" = "Norvège"
+"Dublin" = "Irlande"
+"Édimbourg" = "Royaume-Uni"
+"Manchester" = "Royaume-Uni"
+"Séville" = "Espagne"
+"Bilbao" = "Espagne"
+"Los Angeles" = "États-Unis"
