@@ -1,6 +1,6 @@
 # Contribuer
 
-Le projet est mené par des bénévoles de Data For Good avec le SMA et l'OLA. Ce guide explique comment prendre une issue, ouvrir une pull request et la faire relire. L'installation est décrite dans le [README](README.md).
+Le projet est mené par des bénévoles de Data For Good avec le [SMA](https://www.sma-syndicat.org/) (syndicat des musiques actuelles) et l'[OLA](https://libertesassociatives.org/) (observatoire des libertés associatives). Ce guide explique comment prendre une issue, ouvrir une pull request et la faire relire. L'installation est décrite dans le [README](README.md).
 
 ## Le dépôt est public : aucune donnée, aucun secret
 
