@@ -6,7 +6,7 @@ Un dump contient les cas, donc des données personnelles, et l'URI de l'add-on c
 
 ## Faire un dump à la main
 
-Un `pg_dump` passe par une connexion normale à la base. L'URI se trouve sur la page de l'add-on dans la console Clever Cloud (`POSTGRESQL_ADDON_URI`). L'image `postgres:18` fournit un client de la même version que le serveur, sans rien installer :
+Un [`pg_dump`](https://www.postgresql.org/docs/18/app-pgdump.html) passe par une connexion normale à la base. L'URI se trouve sur la page de l'add-on dans la console Clever Cloud (`POSTGRESQL_ADDON_URI`). L'image `postgres:18` fournit un client de la même version que le serveur, sans rien installer :
 
 ```sh
 read -rs POSTGRESQL_ADDON_URI && export POSTGRESQL_ADDON_URI  # coller l'URI, rien ne s'affiche
@@ -21,7 +21,7 @@ docker run --rm -e POSTGRESQL_ADDON_URI postgres:18 \
 ## Restaurer
 
 1. Créer une base PostgreSQL vide : un nouvel add-on, ou toute base que Clever Cloud peut joindre.
-2. Y restaurer le dump, avant que NocoDB ne démarre dessus. `--exit-on-error` arrête la restauration à la première erreur, pour qu'une restauration partielle ne passe pas pour un succès. `--no-privileges` ignore les droits accordés à l'utilisateur de l'ancienne base : chaque add-on a son propre utilisateur, et un droit accordé à un utilisateur absent ferait échouer la restauration.
+2. Y restaurer le dump avec [`pg_restore`](https://www.postgresql.org/docs/18/app-pgrestore.html), avant que NocoDB ne démarre dessus. `--exit-on-error` arrête la restauration à la première erreur, pour qu'une restauration partielle ne passe pas pour un succès. `--no-privileges` ignore les droits accordés à l'utilisateur de l'ancienne base : chaque add-on a son propre utilisateur, et un droit accordé à un utilisateur absent ferait échouer la restauration.
 
    ```sh
    docker run --rm -i -e CIBLE_URI postgres:18 \
