@@ -271,13 +271,11 @@ lib-culturelles/
 │   ├── journal.py                 [module]     journaux (console + monitoring/), progression, séparateurs
 │   └── urls.py                    [module]     nettoyage d'URL, URL de référence, domaine
 ├── tests/                         [courant]    tests automatiques (voir « Tests »)
-├── docs/                                       specs.md, progress.md (suivi), règles de gestion, schéma de la
-│                                               base, analyse du modèle de données, historique des versions
-│                                               des scripts, notes et réflexions de cadrage
+├── docs/                                       schéma de la
+│                                               base
+│                                               
 ├── legacy/                        [archive]    anciens scripts à fichiers CSV et ancien moteur de score v1,
 │                                               plus utilisés
-├── .github/workflows/tests.yml                 tests automatiques sur GitHub à chaque push
-├── AGENTS.md                                   consignes de développement du projet
 ├── pyproject.toml, uv.lock                     dépendances (uv), réglages de ruff et de l'éditeur
 ├── tox.ini                                     lancement des tests avec tox
 ├── output/                        (créé)       base SQLite et rapports CSV, non versionnés
@@ -476,31 +474,14 @@ ou `tox`. Les tests créent leurs bases dans des dossiers temporaires et
 ne touchent ni à `output/` ni à `monitoring/`.
 
 Vérification du code : `uv run ruff check .` (règles : erreurs réelles —
-syntaxe, noms non définis, imports et variables inutilisés). Sur
-GitHub, la vérification et les tests sont joués automatiquement à
-chaque push (`.github/workflows/tests.yml`) : le résultat apparaît à
-côté de chaque commit.
+syntaxe, noms non définis, imports et variables inutilisés).
 
 Éditeur (VS Code / Pylance) : ouvrir le dossier racine du dépôt ; les
 imports (`from commun import ...`) sont alors reconnus sans réglage.
 Un nouveau dossier de code reçoit un fichier `__init__.py`.
 
-## Mise à jour de ce document
-
-Ce README décrit l'état courant de l'outil : il est mis à jour dans le
-même commit que toute évolution qui change une commande, une option,
-un réglage, un statut, un rapport, le schéma de la base ou un fichier
-(ajout, suppression, changement de rôle : arbre de « Organisation du
-dépôt ») ; règle aussi inscrite dans `docs/specs.md`.
-
 ## Documentation
 
-- `docs/specs.md` : spécifications (modèle de données, pipeline, score, extraction)
-- `docs/progress.md` : historique des évolutions et travaux à venir
-- `docs/règles-de-gestion-dfg-libertés-culturelles.md` : règles de gestion
 - `docs/schéma-de-base-de-données-libertés-culturelles.md` : tables et colonnes du schéma actuel
 - `docs/analyse-modele-donnees.md` : usage de chaque champ, pistes de nettoyage et de rétention
-- `docs/historique-versions.md` : notes de version des principaux scripts
 - `docs/pistes-google-news-et-medias.md` : pistes pour Google actualités (blocages, doublons) et les médias qui bloquent le scraping (à traiter)
-- `docs/notes I29 - Flux RSS, sitemap et aggrégateur Google news.txt`, `docs/reflexions.txt` : notes de cadrage
-- `AGENTS.md` : conventions de travail sur le dépôt
