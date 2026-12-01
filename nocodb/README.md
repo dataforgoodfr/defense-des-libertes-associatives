@@ -10,6 +10,7 @@ Back-office de saisie et de qualification des cas, déployé sur Clever Cloud
   erreur si aucune base n'est configurée, plutôt que de démarrer sur SQLite.
 - `.env.example` : les variables à définir sur l'app.
 - `docker-compose.yaml` : test local contre un PostgreSQL 18.
+- `SAUVEGARDE.md` et `test-restauration.sh` : sauvegardes, restauration et test local de restauration.
 
 NocoDB stocke tout dans PostgreSQL : ses propres tables (`nc_*`, dans `public`) et
 une table de données par schéma de base (un schéma par base NocoDB). Rien n'est
