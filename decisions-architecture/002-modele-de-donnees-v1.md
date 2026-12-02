@@ -115,16 +115,6 @@ erDiagram
     cas_organisation }o--o| organisation : "Organisation"
 ```
 
-## Options écartées
-
-- **Une ligne « entrave » par cas et par type, portant l'auteur et l'orientation** : les sources ne relient pas un type à un auteur. La V1 sépare les types (sur le cas) et les auteurs (`cas_auteur`).
-- **Une table des mandats municipaux** (commune, orientation) pour connaître la couleur de la mairie : remplacée par un lien direct du cas vers une orientation, « Couleur de la mairie », en attendant que le SMA tranche.
-- **Une table « esthétique » sous chaque secteur** : raison non documentée.
-- **Un seul secteur par cas, une source rattachée à un seul cas** : raison non documentée. La V1 permet plusieurs secteurs par cas et plusieurs cas par source.
-- **Le nom « Signalements » pour `cas_organisation`** : il évoque les signalements publics adressés à l'OLA.
-- **Communes saisies à la main** : le référentiel officiel évite les fautes de frappe et fournit les coordonnées de la carte.
-- **Listes déroulantes pour les vocabulaires** : raison non documentée. La question reste ouverte : une liste déroulante empêche les personnes qui saisissent d'ajouter une valeur par erreur, mais ne porte que son libellé.
-
 ## Conséquences
 
 - Les auteurs nommés restent en texte libre : un même auteur peut s'écrire différemment d'un cas à l'autre, jusqu'à une table des auteurs.
