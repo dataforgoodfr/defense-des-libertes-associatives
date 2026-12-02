@@ -43,3 +43,4 @@ Voir les fichiers, issues et pull requests concernés.
 | # | Date | Décision | Catégorie | Porteur | Statut |
 |---|---|---|---|---|---|
 | 001 | 2026-11-19 | [La structure de la base NocoDB est décrite en code et appliquée par scripts](001-structure-de-la-base-en-code.md) | Outillage | Jun Suzuki | Acceptée |
+| 002 | 2026-11-19 | [Modèle de données V1 : fixer les liens maintenant, ajouter les champs plus tard](002-modele-de-donnees-v1.md) | Modèle de données | Jun Suzuki | Acceptée |
