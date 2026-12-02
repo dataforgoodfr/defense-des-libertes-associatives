@@ -17,7 +17,7 @@ Base des atteintes aux libertés culturelles recensées par le [SMA](https://www
 | Dossier | Contenu |
 |---|---|
 | `nocodb/` | Déploiement de NocoDB sur Clever Cloud et environnement local (voir `nocodb/README.md`) |
-| `nocodb/schema/` | Scripts qui créent et font évoluer le schéma de la base (voir `nocodb/schema/README.md`) |
+| `nocodb/postgres/` | Schéma SQL de la base des cas, droits SMA et OLA, et scripts d'installation (voir `nocodb/README.md`) |
 | `decisions-architecture/` | Journal des décisions d'architecture (ADR), une par fichier |
 
 ## Installation
@@ -26,10 +26,10 @@ Les scripts n'utilisent que la bibliothèque standard de Python (3.12 ou plus) e
 
 ```bash
 uv sync
-uv run nocodb/schema/apply.py --dry-run
+uv run nocodb/postgres/installer.py
 ```
 
-Les scripts de schéma lisent l'adresse de l'instance NocoDB, un token d'API et l'identifiant de la base dans `~/.config/d4g/nocodb.env`, hors du dépôt ; `nocodb/schema/README.md` détaille ce fichier.
+Le script crée la base dans le PostgreSQL local, qui doit tourner. `nocodb/README.md` détaille toutes les étapes et le fichier `nocodb/.env`, ignoré par git, que lisent les scripts.
 
 ## Vérifications
 
