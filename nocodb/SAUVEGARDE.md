@@ -1,6 +1,8 @@
 # Sauvegarder et restaurer la base NocoDB
 
-NocoDB garde tout dans l'add-on PostgreSQL `postgres-nocodb-sma` : ses propres tables (comptes, jetons, métadonnées des bases) et les cas. Sauvegarder cette seule base suffit donc à tout retrouver. Le schéma se reconstruit par script (`schema/apply.py`), mais pas les données.
+NocoDB garde tout dans l'add-on PostgreSQL `postgres-nocodb-sma` : ses propres tables (comptes, jetons, métadonnées des bases) et les cas. Sauvegarder cette seule base suffit donc à tout retrouver. Le schéma se reconstruit (`postgres/schema.sql`), mais pas les données.
+
+Ceci décrit la production actuelle. Le prototype des droits SMA et OLA ([PERMISSIONS.md](PERMISSIONS.md)) met les cas dans une seconde base, `cas_libertes` : sa sauvegarde est testée en local ci-dessous, mais la procédure de production ne la couvre pas encore.
 
 Un dump contient les cas, donc des données personnelles, et l'URI de l'add-on contient son mot de passe. Ni l'un ni l'autre n'entre dans le dépôt, même temporairement : un fichier retiré reste dans l'historique git. Les dumps restent hors du dépôt, de préférence sur un disque chiffré, et sont supprimés quand ils ne servent plus.
 
@@ -80,34 +82,39 @@ sh nocodb/test-restauration.sh   # Docker et python3 requis, port 8080 libre
 
 Le script :
 
-1. démarre une instance neuve, crée un compte administrateur, une base et un jeton d'API, applique `schema_v1` et ajoute un cas témoin dans `cas`, avec un statut (option de liste) et un motif (lien vers une table de référence) ;
-2. arrête NocoDB, compte les lignes de chaque table et fait un `pg_dump` de la base ;
+1. démarre une instance neuve, crée un compte administrateur et un jeton d'API, lance `installer.py` et `configure_nocodb.py` (base `cas_libertes`, projets SMA et OLA), et ajoute un cas témoin avec un statut (option de liste) et un motif (lien vers une table de référence) ;
+2. arrête NocoDB, compte les lignes de chaque table et fait un `pg_dump` des deux bases, plus un export des rôles `sma` et `ola` ;
 3. détruit le volume PostgreSQL ;
-4. restaure le dump avec `pg_restore` dans un PostgreSQL vide, recompte les lignes, puis démarre NocoDB dessus ;
+4. restaure les rôles et les deux bases dans un PostgreSQL vide, recompte les lignes, puis démarre NocoDB dessus. `cas_libertes` est restaurée **sans** `--no-privileges`, pour garder les droits ;
 5. vérifie que :
    - chaque table, tables internes de NocoDB comprises, a le même nombre de lignes avant et après ;
    - une session ouverte avant la perte reste valide ;
    - l'ancien mot de passe ouvre toujours une session ;
    - l'ancien jeton d'API retrouve le cas témoin, avec son statut et son motif ;
-   - `apply.py --dry-run` ne prévoit aucun changement.
+   - le schéma, les triggers et les droits de `cas_libertes` sont identiques ;
+   - les interdictions de l'OLA sont toujours appliquées.
 
-Dernier passage réussi le 30 novembre 2026, avec NocoDB 2026.10.1 :
+Le script a besoin d'Internet, pour charger les communes depuis geo.api.gouv.fr.
+
+Dernier passage réussi le 2 décembre 2026, avec NocoDB 2026.10.1 :
 
 ```
 == 1. instance neuve
-65 change(s) applied.
-cas témoin : test-restauration-1796051361 (Statut À valider, motif Religion)
+34875 communes, 18 régions
+cas témoin : test-restauration-1796240538 (Statut À valider, motif Religion)
 == 2. sauvegarde
-taille du dump : 652K
+taille du dump nocodb : 556K
+taille du dump cas_libertes : 684K
 == 3. sinistre : volume détruit
 == 4. restauration dans un PostgreSQL vide, puis démarrage de NocoDB
 == 5. vérifications
-mêmes nombres de lignes dans les 230 tables : OK
+mêmes nombres de lignes dans les 219 tables : OK
 session ouverte avant la perte toujours valide : OK
 connexion avec l'ancien mot de passe : OK
 cas témoin retrouvé avec l'ancien jeton : OK
 option de liste et lien du cas témoin : OK
-schéma identique (apply.py --dry-run : 0 changement) : OK
+schéma, triggers et droits identiques : OK
+droits de l'OLA toujours appliqués : OK
 == restauration réussie
 ```
 
