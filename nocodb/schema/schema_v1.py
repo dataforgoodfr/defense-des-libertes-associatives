@@ -30,27 +30,27 @@ def number(title, column):
     return {"title": title, "column": column, "type": "Number"}
 
 
+def decimal(title, column):
+    return {"title": title, "column": column, "type": "Decimal"}
+
+
 def date(title, column):
     return {"title": title, "column": column, "type": "Date"}
-
-
-def checkbox(title, column):
-    return {"title": title, "column": column, "type": "Checkbox"}
 
 
 def url(title, column):
     return {"title": title, "column": column, "type": "URL"}
 
 
-def decimal(title, column):
-    return {"title": title, "column": column, "type": "Decimal"}
+def checkbox(title, column, default=None):
+    return {"title": title, "column": column, "type": "Checkbox", "default": default}
 
 
-def single_select(title, column, options):
-    return {"title": title, "column": column, "type": "SingleSelect", "options": options}
+def single_select(title, column, options, default=None):
+    return {"title": title, "column": column, "type": "SingleSelect", "options": options, "default": default}
 
-def multi_select(title, column, options):
-    return {"title": title, "column": column, "type": "MultiSelect", "options": options}
+def multi_select(title, column, options, default=None):
+    return {"title": title, "column": column, "type": "MultiSelect", "options": options, "default": default}
 
 def link(title, to, type_, reverse=None):
     spec = {"title": title, "to": to, "type": type_}
@@ -93,7 +93,7 @@ TABLES = [
     reference("type_entrave", [
         # Labels of the 2026-10-08 data model doc (singular)
         "Financière et matérielle", "Juridique et réglementaire",
-        "Symbolique et disqualification", "Policière et physique",
+        "Symbolique et disqualification", "Policière et physique", "Mobilité artistique et professionnelle",
     ]),
     reference("motif", [
         "Contenu ou esthétique de l'oeuvre", "Engagement politique", "Contexte géopolitique",
@@ -139,7 +139,8 @@ TABLES = [
         {"libelle": "Divers gauche", "famille": "Gauche"},
         {"libelle": "EELV", "famille": "Écologiste"},
         {"libelle": "Sans étiquette", "famille": "Autre"},
-    ], extra_fields=[multi_select("famille", "famille", FAMILLES)]),
+    ], extra_fields=[single_select("famille", "famille", FAMILLES)]
+    ),
     reference("organisation", ["SMA", "OLA"]),
     {
         "title": "commune", "display": "Nom",
@@ -179,8 +180,9 @@ TABLES = [
             number("Année", "annee"),
             single_select("Mois", "mois", MOIS),
             number("Jour", "jour"),  # optional, filled when known
-            single_select("Statut", "statut", STATUTS),
-            checkbox("Médiatisé", "mediatise"),
+            single_select("Statut", "statut", STATUTS, default="Validé"),
+            checkbox("Médiatisé", "mediatise", default=True),
+            text("Si musique, quelle esthétique ?", "esthetique_musicale")
         ],
         "links": [
             link("Commune", "commune", "mo"),
@@ -192,7 +194,7 @@ TABLES = [
             link("Conséquences", "consequence", "mm"),
             link("Secteurs", "secteur", "mm"),
             link("Cibles", "type_cible", "mm"),
-            link("Couleur de la mairie", "orientation_politique", "mo"),  # kept pending a team decision on political labels
+            link("Couleur de la mairie", "orientation_politique", "mm"),  # kept pending a team decision on political labels
         ],
         "reverse": "Cas",
     },
@@ -211,7 +213,7 @@ TABLES = [
             link("Cas", "cas", "mo"),
             link("Type d'auteur", "type_auteur", "mo"),
             link("Échelon", "echelon", "mo"),
-            link("Orientation politique", "orientation_politique", "mo"),
+            link("Orientation politique", "orientation_politique", "mm"),
         ],
         "reverse": "Auteurs",
     },
