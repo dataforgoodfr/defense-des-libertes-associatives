@@ -1,7 +1,7 @@
 """Bring a NocoDB base in line with schema_v1.py. Safe to rerun: what already matches is left alone.
 
 Creates missing tables, fields, select options, links, computed fields and reference values; fixes accent or case
-variants of existing values. It never deletes or retypes anything: mismatches are reported as DRIFT
+variants of existing values and select types. It never deletes or retypes links: link mismatches are reported as DRIFT
 and fixed by hand or by a migration script.
 
     python3 nocodb/schema/apply.py --dry-run   # print the plan, change nothing
@@ -20,6 +20,9 @@ def field_body(f):
     body = {"title": f["title"], "column_name": f["column"], "uidt": f["type"]}
     if f["type"] in SELECT_TYPES:
         body["colOptions"] = {"options": [{"title": o} for o in f["options"]]}
+    if f.get("default") is not None:
+        d = f["default"]
+        body["cdf"] = ("true" if d else "false") if isinstance(d, bool) else d  # NocoDB stores defaults as strings
     return body
 
 
@@ -63,7 +66,12 @@ def ensure_fields(c, spec, tid):
             c.write("POST", f"/api/v2/meta/tables/{tid}/columns", field_body(f),
                     f"add field {spec['title']}.{f['title']} ({f['type']})")
         elif col["uidt"] != f["type"]:
-            print(f"  [DRIFT] {spec['title']}.{f['title']} is {col['uidt']}, spec says {f['type']}")
+            if col["uidt"] in SELECT_TYPES and f["type"] in SELECT_TYPES:
+                body = {**field_body(f), "column_name": col["column_name"]}
+                c.write("PATCH", f"/api/v2/meta/columns/{col['id']}", body,
+                        f"{spec['title']}.{f['title']}: type {col['uidt']} -> {f['type']}")
+            else:
+                print(f"  [DRIFT] {spec['title']}.{f['title']} is {col['uidt']}, spec says {f['type']}")
         elif f["type"] in SELECT_TYPES:
             ensure_options(c, spec["title"], col, f["options"])
 

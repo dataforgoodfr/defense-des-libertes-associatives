@@ -7,6 +7,7 @@ still holds data, unless the entry says why that data can go.
 
     python3 nocodb/schema/drop.py --dry-run
     python3 nocodb/schema/drop.py
+    python3 nocodb/schema/drop.py --reset-schema   # deletes every table of the base, with its data
 """
 import argparse
 import sys
@@ -65,16 +66,35 @@ def drop_fields(c, ids):
     return blocked
 
 
+def drop_tables(c):
+    tables = c.get(f"/api/v2/meta/bases/{c.base_id}/tables")["list"]
+    # junction tables last: their parent tables own the links that use them
+    for t in sorted(tables, key=lambda t: bool(t.get("mm"))):
+        still = {x["id"] for x in c.get(f"/api/v2/meta/bases/{c.base_id}/tables")["list"]}
+        if t["id"] not in still:
+            print(f"  [skip] table {t['title']} already gone")
+            continue
+        c.write("DELETE", f"/api/v2/meta/tables/{t['id']}", None,
+                f"delete table {t['title']}{' (junction)' if t.get('mm') else ''}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--dry-run", action="store_true")
-    c = Client(p.parse_args().dry_run)
+    p.add_argument("--reset-schema", action="store_true", help="delete every table of the base")
+    args = p.parse_args()
+    c = Client(args.dry_run)
     print(f"{'DRY RUN' if c.dry_run else 'APPLY'} on {c.url}, base {c.base_id}")
     ids = c.tables()
-    print("Values")
-    blocked = drop_values(c, ids)
-    print("Fields")
-    blocked += drop_fields(c, ids)
+    blocked = 0
+    if args.reset_schema:
+        print("Tables")
+        drop_tables(c)
+    else:
+        print("Values")
+        blocked = drop_values(c, ids)
+        print("Fields")
+        blocked += drop_fields(c, ids)
     print(f"{c.actions} change(s) {'planned' if c.dry_run else 'applied'}.")
     sys.exit(1 if blocked else 0)
 
