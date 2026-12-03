@@ -46,9 +46,11 @@ def decimal(title, column):
     return {"title": title, "column": column, "type": "Decimal"}
 
 
-def select(title, column, options):
+def single_select(title, column, options):
     return {"title": title, "column": column, "type": "SingleSelect", "options": options}
 
+def multi_select(title, column, options):
+    return {"title": title, "column": column, "type": "MultiSelect", "options": options}
 
 def link(title, to, type_, reverse=None):
     spec = {"title": title, "to": to, "type": type_}
@@ -137,7 +139,7 @@ TABLES = [
         {"libelle": "Divers gauche", "famille": "Gauche"},
         {"libelle": "EELV", "famille": "Écologiste"},
         {"libelle": "Sans étiquette", "famille": "Autre"},
-    ], extra_fields=[select("famille", "famille", FAMILLES)]),
+    ], extra_fields=[multi_select("famille", "famille", FAMILLES)]),
     reference("organisation", ["SMA", "OLA"]),
     {
         "title": "commune", "display": "Nom",
@@ -157,7 +159,7 @@ TABLES = [
             url("url", "url"),
             text("Média", "media"),
             date("Date de publication", "date_publication"),
-            select("type", "type", [
+            multi_select("type", "type", [
                 "Presse", "Communiqué", "Compte rendu de conseil", "Décision de justice", "Témoignage",
             ]),
         ],
@@ -175,9 +177,9 @@ TABLES = [
             text("Titre", "titre"),
             long_text("Description", "description"),
             number("Année", "annee"),
-            select("Mois", "mois", MOIS),
+            single_select("Mois", "mois", MOIS),
             number("Jour", "jour"),  # optional, filled when known
-            select("Statut", "statut", STATUTS),
+            single_select("Statut", "statut", STATUTS),
             checkbox("Médiatisé", "mediatise"),
         ],
         "links": [
@@ -203,7 +205,7 @@ TABLES = [
         "title": "cas_auteur", "display": "Détail de l'auteur",
         "fields": [
             text("Détail de l'auteur", "detail_auteur"),
-            select("Rôle", "role", ["Décision", "Pression", "Exécution"]),
+            single_select("Rôle", "role", ["Décision", "Pression", "Exécution"]),
         ],
         "links": [
             link("Cas", "cas", "mo"),
