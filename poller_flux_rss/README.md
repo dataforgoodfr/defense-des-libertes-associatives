@@ -27,6 +27,15 @@ uv run python poller_sqlite.py --once     # un passage : lecture des flux, scori
 uv run python poller_sqlite.py            # en continu
 ```
 
+Repartir d'une base vide avec les médias, flux, orientations et communes
+d'une base existante :
+
+```
+uv run python data_ref/exporter_referentiel.py   # CSV dans output/referentiel/
+uv run python data_ref/init_base.py --db output/nouvelle.db
+uv run python data_ref/importer_referentiel.py --db output/nouvelle.db
+```
+
 Base existante d'une version précédente : `uv run python data_ref/maj_base.py`
 (ajoute ce qui manque, sans perte de données utiles ; `--reperage` pour
 simuler ; `--compacter` pour rendre au disque la place libérée).
@@ -246,6 +255,9 @@ lib-culturelles/
 │   ├── maj_base.py                [au besoin]  migrer la base au dernier schéma (après un pull qui le change)
 │   ├── import_communes.py         [une fois]   importer le référentiel INSEE des communes (relançable :
 │   │                                           met à jour sans doublon)
+│   ├── exporter_referentiel.py    [au besoin]  exporter fournisseurs, flux, orientations, communes en CSV
+│   ├── importer_referentiel.py    [au besoin]  recharger ces CSV dans une base (vide ou non, sans écraser)
+│   ├── referentiel.py             [module]     tables et colonnes exportées, règles d'import
 │   └── orientations.py            [module]     référentiel des orientations politiques
 ├── fournisseurs/                               sources à surveiller
 │   ├── ajouter_fournisseur.py     [au besoin]  déclarer un média et ses flux

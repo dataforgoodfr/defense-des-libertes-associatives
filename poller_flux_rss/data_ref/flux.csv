@@ -1,0 +1,93 @@
+﻿media;type;url;actif;a_retravailler;notes_probleme
+Actu.fr Rennes;flux_rss;https://actu.fr/rennes/rss.xml;1;0;
+ActuaLitté;flux_rss;https://actualitte.com/rss-main.rss;1;0;
+Le Parisien;flux_rss;https://feeds.leparisien.fr/leparisien/rss;1;0;
+France 3 Grand Est;flux_rss;https://france3-regions.franceinfo.fr/auvergne-rhone-alpes/rss;1;0;
+France 3 Grand Est;flux_rss;https://france3-regions.franceinfo.fr/grand-est/culture/rss;1;1;5 timeout(s)/retry(s)
+France 3 Grand Est;flux_rss;https://france3-regions.franceinfo.fr/grand-est/rss;1;0;
+France 3 Grand Est;flux_rss;https://france3-regions.franceinfo.fr/hauts-de-france/culture/rss;1;0;
+France 3 Grand Est;flux_rss;https://france3-regions.franceinfo.fr/hauts-de-france/rss;1;0;
+France 3 Grand Est;flux_rss;https://france3-regions.franceinfo.fr/pays-de-la-loire/culture/rss;1;1;5 timeout(s)/retry(s)
+France 3 Grand Est;flux_rss;https://france3-regions.franceinfo.fr/pays-de-la-loire/rss;1;0;
+Kohen Avocats;flux_rss;https://kohenavocats.com/feed/;1;0;
+LDH;flux_rss;https://ldh-france.org/feed/;1;0;
+Les Jours;flux_rss;https://lesjours.fr/rss.xml;1;0;
+Moselle TV;flux_rss;https://moselle.tv/feed/;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=%22censure+spectacle%22%2C%0A++++%22spectacle+annul%C3%A9+controverse%22%2C%0A++++%22subvention+culture+retir%C3%A9e%22%2C%0A++++%22concert+annul%C3%A9+municipalit%C3%A9%22%2C%0A++++%22libert%C3%A9s+culturelles%22%2C%0A++++%22interdiction+repr%C3%A9sentation+artiste%22%2C%0A++++%22%C5%93uvre+censur%C3%A9e+exposition%22%2C%0A++++%22festival+annul%C3%A9+financing%22%2C%0A++++libert%C3%A9+de+cr%C3%A9ation&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=%C5%93uvre+censur%C3%A9e+exposition&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=censure+spectacle&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=concert+annul%C3%A9+municipalit%C3%A9&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=festival+annul%C3%A9+financing&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=interdiction+repr%C3%A9sentation+artiste&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=libert%C3%A9+de+programmation&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=libert%C3%A9s+culturelles&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=spectacle+annul%C3%A9+controverse&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Google;flux_rss;https://news.google.com/rss/search?q=subvention+culture+retir%C3%A9e&hl=fr&gl=FR&ceid=FR:fr;1;0;
+Observatoire des politiques culturelles;flux_rss;https://observatoire-culture.net/feed/;1;0;
+RMC;flux_rss;https://rmc.bfmtv.com/rss/actualites/people-culture/;1;0;
+Splann;flux_rss;https://splann.org/feed/;1;0;
+20 Minutes;flux_rss;https://www.20minutes.fr/feeds/rss-culture.xml;1;0;
+20 Minutes;flux_rss;https://www.20minutes.fr/feeds/rss-une.xml;1;0;
+BFM;flux_rss;https://www.bfmtv.com/rss/culture/;1;0;
+BFM;sitemap;https://www.bfmtv.com/sitemap_news.xml;1;0;
+Le Bien Public;flux_rss;https://www.bienpublic.com/culture-loisirs/rss;1;0;
+Le Bien Public;flux_rss;https://www.bienpublic.com/rss;1;0;
+Blind Magazine;flux_rss;https://www.blind-magazine.com/feed/;1;0;
+L'Est Républicain;flux_rss;https://www.estrepublicain.fr/culture-loisirs/rss;1;0;
+L'Est Républicain;flux_rss;https://www.estrepublicain.fr/rss;1;0;
+Force Ouvrière;flux_rss;https://www.force-ouvriere.fr/spip.php?page=backend;1;0;
+France Info;flux_rss;https://www.franceinfo.fr/culture/arts-expos.rss;1;0;
+France Info;flux_rss;https://www.franceinfo.fr/culture/musique.rss;1;0;
+France Info;sitemap;https://www.franceinfo.fr/sitemap_news.xml;1;0;
+France Info (culture);flux_rss;https://www.francetvinfo.fr/culture.rss;1;1;"1 erreur(s) : DNS x1 ; 5 timeout(s)/retry(s)"
+France Info (culture);flux_rss;https://www.francetvinfo.fr/titres.rss;1;1;"1 erreur(s) : DNS x1 ; 3 timeout(s)/retry(s)"
+Le HuffPost;flux_rss;https://www.huffingtonpost.fr/culture/rss_headline.xml;1;0;
+Le HuffPost;flux_rss;https://www.huffingtonpost.fr/rss/all_full.xml;1;0;
+Le HuffPost;sitemap;https://www.huffingtonpost.fr/sitemaps/news.xml;1;1;3 timeout(s)/retry(s)
+L'Humanité;sitemap;https://www.humanite.fr/news.xml;1;1;"1 erreur(s) : erreur inattendue x1 ; 3 timeout(s)/retry(s)"
+L'Humanité;flux_rss;https://www.humanite.fr/rss;1;1;"1 erreur(s) : erreur inattendue x1 ; 2 timeout(s)/retry(s)"
+L'Humanité;flux_rss;https://www.humanite.fr/sections/culture-et-savoir/feed;1;0;
+Ici (Alsace);flux_rss;https://www.ici.fr/rss/alsace/a-la-une.xml;1;0;
+Ici (Alsace);flux_rss;https://www.ici.fr/rss/armorique/a-la-une.xml;1;0;
+Ici (Alsace);flux_rss;https://www.ici.fr/rss/isere/a-la-une.xml;1;0;
+Ici (Alsace);flux_rss;https://www.ici.fr/rss/mayenne/a-la-une.xml;1;0;
+Ici (Alsace);flux_rss;https://www.ici.fr/rss/picardie/a-la-une.xml;1;0;
+Ici (Alsace);flux_rss;https://www.ici.fr/rss/sud-lorraine/a-la-une.xml;1;0;
+Ici (Alsace);flux_rss;https://www.ici.fr/rss/toulouse/a-la-une.xml;1;0;
+La Croix;flux_rss;https://www.la-croix.com/feeds/rss/culture.xml;1;0;
+La Croix;sitemap;https://www.la-croix.com/feeds/sitemaps/sitemap_news.xml;1;0;
+La Dépêche du Midi;flux_rss;https://www.ladepeche.fr/rss.xml;1;0;
+La Scène;flux_rss;https://www.lascene.com/rss.xml;1;0;
+La Semaine;flux_rss;https://www.lasemaine.fr/feed/;1;0;
+Le Courrier de la Mayenne;sitemap;https://www.lecourrierdelamayenne.fr/cron/sitemaps_news.php;1;0;
+Le Dauphiné Libéré;flux_rss;https://www.ledauphine.com/culture-loisirs/rss;1;0;
+Le Dauphiné Libéré;flux_rss;https://www.ledauphine.com/rss;1;0;
+Le Figaro;flux_rss;https://www.lefigaro.fr/rss/figaro_culture.xml;1;1;2 erreur(s) : HTTP 403 x2
+Le Figaro;flux_rss;https://www.lefigaro.fr/rss/figaro_musique.xml;1;1;"2 erreur(s) : HTTP 403 x2 ; 2 timeout(s)/retry(s)"
+Le Figaro;sitemap;https://www.lefigaro.fr/sitemap_news.xml;1;0;
+Le Monde;flux_rss;https://www.lemonde.fr/culture/rss_full.xml;1;1;4 timeout(s)/retry(s)
+Le Monde;flux_rss;https://www.lemonde.fr/politique/rss_full.xml;1;1;4 timeout(s)/retry(s)
+Le Monde;sitemap;https://www.lemonde.fr/sitemap_news.xml;1;0;
+Le Monde;flux_rss;https://www.lemonde.fr/societe/rss_full.xml;1;1;3 timeout(s)/retry(s)
+Libération;flux_rss;https://www.liberation.fr/arc/outboundfeeds/rss/category/culture/;1;1;"1 erreur(s) : DNS x1 ; 3 timeout(s)/retry(s)"
+Libération;flux_rss;https://www.liberation.fr/arc/outboundfeeds/rss/category/idees-et-debats/tribunes/;1;0;
+Libération;sitemap;https://www.liberation.fr/arc/outboundfeeds/sitemap_news.xml?outputType=xml;1;0;
+Lyon Capitale;flux_rss;https://www.lyoncapitale.fr/feed/;1;0;
+Mediapart;sitemap;https://www.mediapart.fr/news_sitemap_editor_choice.xml;1;0;
+Melty;flux_rss;https://www.melty.fr/rss;1;1;"33 erreur(s) : HTTP 403 x33 ; 1 timeout(s)/retry(s)"
+Melty;sitemap;https://www.melty.fr/sitemap-news.xml;1;1;31 erreur(s) : HTTP 403 x31
+Ouest France;flux_rss;https://www.ouest-france.fr/rss/une;1;1;5 timeout(s)/retry(s)
+Place Grenet;flux_rss;https://www.placegrenet.fr/rss;1;0;
+Public Sénat;flux_rss;https://www.publicsenat.fr/rss;1;0;
+France Inter;flux_rss;https://www.radiofrance.fr/franceinter/rss;1;0;
+France Inter;sitemap;https://www.radiofrance.fr/franceinter/sitemap-news.xml;1;1;4 timeout(s)/retry(s)
+France Inter;flux_rss;https://www.radiofrance.fr/francemusique/rss;1;0;
+France Inter;sitemap;https://www.radiofrance.fr/francemusique/sitemap-news.xml;1;1;5 timeout(s)/retry(s)
+France Inter;sitemap;https://www.radiofrance.fr/sitemap-news.xml;1;1;3 timeout(s)/retry(s)
+Rue 89 Lyon;flux_rss;https://www.rue89lyon.fr/feed/;1;0;
+Télérama;flux_rss;https://www.telerama.fr/rss/culture.xml;1;0;
+Télérama;flux_rss;https://www.telerama.fr/rss/une.xml;1;0;
+Télérama;sitemap;https://www.telerama.fr/sitemaps/sitemap_news.php;1;0;
+TF1 Info;flux_rss;https://www.tf1info.fr/feeds/rss-une.xml;1;0;
+Tsugi;flux_rss;https://www.tsugi.fr/feed/;1;0;
+WebThéâtre;flux_rss;https://www.webtheatre.fr/spip.php?page=backend;1;0;
