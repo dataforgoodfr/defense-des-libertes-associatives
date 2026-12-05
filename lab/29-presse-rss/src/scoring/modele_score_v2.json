@@ -1,0 +1,383 @@
+{
+ "version": "v2.0",
+ "date_entrainement": "2026-12-02",
+ "pre_source": {
+  "constante": -5.8311,
+  "seuils": {
+   "bas": 10,
+   "haut": 80
+  },
+  "poids": {
+   "mot:concert": 0.6892,
+   "mot:festival": 0.1443,
+   "mot:exposition": 0.7438,
+   "mot:pièce de théâtre": 0.65,
+   "mot:théâtre": 0.5622,
+   "mot:lecture": 0.3494,
+   "mot:groupe (artiste)": 0.2903,
+   "mot:artiste": 0.3833,
+   "mot:programmation": 0.1055,
+   "mot:liberté de création": 0.5189,
+   "mot:annul": 0.3961,
+   "mot:déprogramm": 0.7061,
+   "mot:censur": 0.6033,
+   "mot:interromp": 0.2425,
+   "mot:menac": 0.4376,
+   "mot:retir": 0.6651,
+   "mot:suspend": 0.7139,
+   "mot:privé de": 0.1015,
+   "mot:résili": 0.0193,
+   "mot:demande l'annulation": 0.3271,
+   "mot:entrave": 0.5682,
+   "mot:polémique": 0.4999,
+   "mot:subvention": 1.5723,
+   "mot:subvention coupée": 0.7581,
+   "mot:convention rompue": 0.029,
+   "mot:mairie/maire": 1.6904,
+   "mot:région/département": 0.537,
+   "mot:élu/député": 0.0027,
+   "mot:dénonc": -0.1697,
+   "mot:condamn": -0.133,
+   "mot:critiqu": -0.1284,
+   "mot:tribunal/justice": 0.2195,
+   "mot:soutien": 0.2113,
+   "mot:grève/social": -0.1935,
+   "mot:météo/santé": -0.0622,
+   "mot:billetterie/travaux": -0.002,
+   "mot:sport": -0.1007,
+   "mot:budget général": -0.0434,
+   "mot:faits divers": -0.0089,
+   "mot:annule de lui-même": -0.558,
+   "mot:analyse/débat": -0.4887,
+   "titre:culture": 0.7042,
+   "titre:entrave": 1.0492,
+   "titre:auteur": 1.0969,
+   "titre:reaction": 0.9947,
+   "titre:negatif": -1.0982,
+   "cooc:entrave+culture même phrase": 0.0934,
+   "cooc:entrave+culture dans le titre": 1.1068,
+   "seul:réaction sans entrave": -0.3224,
+   "seul:entrave sans culture": -0.017,
+   "seul:culture sans entrave": -0.403,
+   "nb familles entrave": 0.3938
+  },
+  "donnees": {
+   "origine": "libertes_culturelles.db",
+   "etiquettes": "base (cas_flag_reel, cas_sma)",
+   "l2": 2.0,
+   "poids_sources": 10.0,
+   "date": "2026-12-02"
+  }
+ },
+ "source": {
+  "constante": -4.3416,
+  "seuils": {
+   "bas": 5,
+   "haut": 91
+  },
+  "poids": {
+   "mot:concert": 0.6968,
+   "mot:festival": 0.0872,
+   "mot:danse": 0.0722,
+   "mot:rap/rappeur": 1.2505,
+   "mot:groupe (artiste)": 0.5666,
+   "mot:metteur en scène": 0.1038,
+   "mot:drag": 1.1457,
+   "mot:culture (générique)": 0.4122,
+   "mot:annul": 0.4003,
+   "mot:déprogramm": 0.4832,
+   "mot:interromp": 0.4551,
+   "mot:perturb": 0.6168,
+   "mot:sabot": 0.8984,
+   "mot:pression": 0.2116,
+   "mot:menac": 0.3462,
+   "mot:privé de": 0.2434,
+   "mot:refuse de payer/programmer": 0.8799,
+   "mot:ciblé": 0.1791,
+   "mot:polémique": 0.0734,
+   "mot:subvention": 0.3551,
+   "mot:convention rompue": 0.0352,
+   "mot:mairie/maire": 0.5374,
+   "mot:région/département": 0.4341,
+   "mot:militants/collectif": 0.5699,
+   "mot:dénonc": 0.2062,
+   "mot:condamn": -0.6932,
+   "mot:critiqu": -0.9004,
+   "mot:tribunal/justice": -0.5848,
+   "mot:soutien": 0.2817,
+   "mot:grève/social": -0.6553,
+   "mot:météo/santé": -0.9549,
+   "mot:billetterie/travaux": -1.0963,
+   "mot:sport": -0.2265,
+   "mot:budget général": -1.1203,
+   "mot:faits divers": -0.5723,
+   "mot:annule de lui-même": -1.3304,
+   "mot:analyse/débat": -0.4856,
+   "titre:culture": 1.5733,
+   "titre:entrave": 0.3558,
+   "titre:auteur": 1.1742,
+   "titre:reaction": 0.842,
+   "titre:negatif": -1.0712,
+   "cooc:entrave+culture dans le titre": 0.4183,
+   "cooc:auteur+entrave même phrase": 0.3136,
+   "texte vide": -0.0288
+  },
+  "donnees": {
+   "origine": "libertes_culturelles.db",
+   "etiquettes": "base (cas_flag_reel, cas_sma)",
+   "l2": 2.0,
+   "poids_sources": 10.0,
+   "date": "2026-12-02"
+  }
+ },
+ "evaluation": {
+  "pre_source": {
+   "articles": 780,
+   "cas": 146,
+   "auc_nouveau": 0.953,
+   "auc_ancien": 0.96,
+   "seuils": {
+    "bas": 10,
+    "haut": 80
+   },
+   "a_relire_au_seuil_bas": 315,
+   "precision_au_seuil_haut": 91,
+   "rappel_au_seuil_haut": 40,
+   "tableau": [
+    {
+     "seuil": 5,
+     "retenus": 373,
+     "precision": 39,
+     "rappel": 99
+    },
+    {
+     "seuil": 10,
+     "retenus": 315,
+     "precision": 44,
+     "rappel": 96
+    },
+    {
+     "seuil": 20,
+     "retenus": 203,
+     "precision": 61,
+     "rappel": 85
+    },
+    {
+     "seuil": 30,
+     "retenus": 155,
+     "precision": 76,
+     "rappel": 81
+    },
+    {
+     "seuil": 40,
+     "retenus": 142,
+     "precision": 80,
+     "rappel": 78
+    },
+    {
+     "seuil": 50,
+     "retenus": 136,
+     "precision": 84,
+     "rappel": 78
+    },
+    {
+     "seuil": 60,
+     "retenus": 125,
+     "precision": 87,
+     "rappel": 75
+    },
+    {
+     "seuil": 70,
+     "retenus": 109,
+     "precision": 89,
+     "rappel": 66
+    },
+    {
+     "seuil": 80,
+     "retenus": 64,
+     "precision": 91,
+     "rappel": 40
+    },
+    {
+     "seuil": 90,
+     "retenus": 26,
+     "precision": 96,
+     "rappel": 17
+    }
+   ]
+  },
+  "source": {
+   "articles": 477,
+   "cas": 140,
+   "auc_nouveau": 0.822,
+   "auc_ancien": 0.904,
+   "seuils": {
+    "bas": 5,
+    "haut": 91
+   },
+   "a_relire_au_seuil_bas": 348,
+   "precision_au_seuil_haut": 91,
+   "rappel_au_seuil_haut": 15,
+   "tableau": [
+    {
+     "seuil": 5,
+     "retenus": 348,
+     "precision": 38,
+     "rappel": 95
+    },
+    {
+     "seuil": 10,
+     "retenus": 295,
+     "precision": 43,
+     "rappel": 91
+    },
+    {
+     "seuil": 20,
+     "retenus": 228,
+     "precision": 48,
+     "rappel": 79
+    },
+    {
+     "seuil": 30,
+     "retenus": 184,
+     "precision": 56,
+     "rappel": 74
+    },
+    {
+     "seuil": 40,
+     "retenus": 143,
+     "precision": 64,
+     "rappel": 65
+    },
+    {
+     "seuil": 50,
+     "retenus": 115,
+     "precision": 68,
+     "rappel": 56
+    },
+    {
+     "seuil": 60,
+     "retenus": 87,
+     "precision": 72,
+     "rappel": 45
+    },
+    {
+     "seuil": 70,
+     "retenus": 69,
+     "precision": 72,
+     "rappel": 36
+    },
+    {
+     "seuil": 80,
+     "retenus": 48,
+     "precision": 77,
+     "rappel": 26
+    },
+    {
+     "seuil": 90,
+     "retenus": 26,
+     "precision": 88,
+     "rappel": 16
+    }
+   ]
+  }
+ },
+ "numero": 4,
+ "historique": [
+  {
+   "numero": 1,
+   "date": "2026-11-24",
+   "cible": "toutes",
+   "donnees": {
+    "origine": "scoring_details.csv",
+    "etiquettes": "etiquettes.csv",
+    "l2": 2.0,
+    "poids_sources": 10.0
+   },
+   "auc": {
+    "pre_source": 0.982,
+    "source": 0.954
+   },
+   "seuils": {
+    "pre_source": {
+     "bas": 5,
+     "haut": 85
+    },
+    "source": {
+     "bas": 14,
+     "haut": 35
+    }
+   }
+  },
+  {
+   "numero": 2,
+   "date": "2026-11-24",
+   "cible": "source",
+   "donnees": {
+    "origine": "libertes_culturelles.db",
+    "etiquettes": "base (cas_flag_reel, cas_sma)",
+    "l2": 2.0,
+    "poids_sources": 10.0
+   },
+   "auc": {
+    "source": 0.944
+   },
+   "seuils": {
+    "source": {
+     "bas": 13,
+     "haut": 72
+    }
+   }
+  },
+  {
+   "numero": 3,
+   "date": "2026-11-30",
+   "cible": "toutes",
+   "donnees": {
+    "origine": "libertes_culturelles.db",
+    "etiquettes": "base (cas_flag_reel, cas_sma)",
+    "l2": 2.0,
+    "poids_sources": 10.0
+   },
+   "auc": {
+    "pre_source": 0.966,
+    "source": 0.793
+   },
+   "seuils": {
+    "pre_source": {
+     "bas": 7,
+     "haut": 76
+    },
+    "source": {
+     "bas": 3,
+     "haut": 90
+    }
+   }
+  },
+  {
+   "numero": 4,
+   "date": "2026-12-02",
+   "cible": "toutes",
+   "donnees": {
+    "origine": "libertes_culturelles.db",
+    "etiquettes": "base (cas_flag_reel, cas_sma)",
+    "l2": 2.0,
+    "poids_sources": 10.0
+   },
+   "auc": {
+    "pre_source": 0.953,
+    "source": 0.822
+   },
+   "seuils": {
+    "pre_source": {
+     "bas": 10,
+     "haut": 80
+    },
+    "source": {
+     "bas": 5,
+     "haut": 91
+    }
+   }
+  }
+ ]
+}
