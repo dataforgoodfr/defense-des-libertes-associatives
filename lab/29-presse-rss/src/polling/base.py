@@ -4,9 +4,9 @@ domaine, création d'un média pour un domaine inconnu)."""
 
 import json
 import os
-import sqlite3
 import sys
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from ingestion import medias as MEDIAS
 from polling.outils import log
@@ -37,12 +37,9 @@ def ouvrir_db(chemin):
     if os.path.abspath(chemin_eff) != os.path.abspath(chemin):
         log(f"[INFO] base résolue : {os.path.abspath(chemin_eff)}")
     chemin = chemin_eff
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     # ---- schéma exigé : le poller ne migre jamais rien (maj_base.py)
-    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
-                        "AND name = 'schema_version'").fetchone():
+    if not BASE.table_existe(conn, "schema_version"):
         log("[REFUS] base sans table schema_version : ce n'est pas une "
             "base du projet, ou elle est trop ancienne pour être migrée. "
             "Créez une base neuve avec data_ref/init_base.py.",
@@ -57,8 +54,7 @@ def ouvrir_db(chemin):
             f"--db {chemin}, puis relancez le poller.", file=sys.stderr)
         conn.close()
         sys.exit(1)
-    tables = {r[0] for r in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    tables = BASE.tables(conn)
     manquants = sorted(
         {"journal_lectures", "journal_scrapings", "fournisseur_source",
          "executions", "extractions_champs", "cas_champs_auto"}
@@ -74,8 +70,7 @@ def ouvrir_db(chemin):
     attendues["pre_sources"] = set(attendues["pre_sources"]) | {"cas_possible"}
     if "fournisseur_source" in tables:
         for table, cols in attendues.items():
-            presentes = {r[1] for r in conn.execute(
-                f"PRAGMA table_info({table})")}
+            presentes = set(BASE.colonnes(conn, table))
             manquants += [f"{table}.{c}" for c in sorted(cols - presentes)]
     if manquants:
         separation = ", ".join(manquants)

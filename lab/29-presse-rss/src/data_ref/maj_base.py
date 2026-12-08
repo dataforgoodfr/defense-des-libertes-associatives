@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""maj_base.py v3.4 - mise à jour versionnée d'une base EXISTANTE.
+"""maj_base.py v3.7 - mise à jour versionnée d'une base EXISTANTE.
 
 Chaîne de migrations idempotentes (schema_version en base) :
   v3 : orientations « libellé + famille » (17 libellés), retrait des
@@ -88,6 +88,13 @@ Chaîne de migrations idempotentes (schema_version en base) :
         scoring/nlp_scoring.py : les anciens « à revoir » au-dessus
         du nouveau seuil deviennent des cas. À reporter dans les vues
         NocoDB et requêtes DBeaver qui citent les anciennes colonnes.
+  v18 : communes.population (population municipale), vide après la
+        migration ; remplie en réimportant les communes depuis un
+        fichier qui la donne (import_communes.py). Sert à départager
+        les homonymes que le texte ne départage pas.
+  v19 : table cas_doublons (paires de cas probablement doublons, avis
+        humain et avis automatique) ; remplie par le rapport
+        doublons_probables.
 
 Chaque migration peut être rejouée : ce qui existe déjà est « déjà
 là ». --reperage = simulation sans écriture.
@@ -96,7 +103,11 @@ Le poller et nlp_scoring REFUSENT une base au schéma < v17 et
 renvoient vers ce script. init_base.py crée directement une base au
 dernier schéma :
 les deux fichiers décrivent LE MÊME modèle (schema_version tracé en
-base). Avant une migration : arrêter le poller et sauvegarder la base.
+base). Avant une migration : arrêter le poller (refus s'il tourne sur
+la base : verrou d'exécution, --forcer pour passer outre) ; la base est
+copiée automatiquement avant la première étape (sauvegardes/ à côté de
+la base, copie « _avant-vN », --sans-sauvegarde pour s'en passer). La
+base est passée en mode WAL (commun/base.py), une fois pour toutes.
 
 Usage :
   uv run python src/data_ref/maj_base.py --reperage     # ce qui changerait
@@ -119,16 +130,18 @@ from datetime import UTC
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 
 # règles d'URL partagées (commun/urls.py) pour le remplissage v11
 from commun import urls as URLS
+from data_ref import sauvegarder_base as SAUVEGARDE
 from data_ref.orientations import ORIENTATIONS, ORIENTATIONS_PROVISOIRES
 
 ICI = os.path.dirname(os.path.abspath(__file__))
-SCHEMA_CIBLE = 17
-VERSION = "v3.4"
+SCHEMA_CIBLE = 19
+VERSION = "v3.7"
 
 
 def resoudre_chemin_base(chemin):
@@ -1466,6 +1479,65 @@ def migrer_v17(conn, simuler=False):
     return actions
 
 
+def migrer_v18(conn, simuler=False):
+    """v18 : communes.population (population municipale, pour départager
+    les homonymes). Colonne ajoutée, vide : remplie au prochain import
+    d'un fichier qui la donne. Idempotente."""
+    colonnes = {r[1] for r in conn.execute("PRAGMA table_info(communes)")}
+    if "population" in colonnes:
+        return [("déjà là", "communes.population")]
+    if simuler:
+        return [("à ajouter", "communes.population")]
+    conn.execute("ALTER TABLE communes ADD COLUMN population INTEGER")
+    return [("ajouté", "communes.population")]
+
+
+SQL_CAS_DOUBLONS = """
+CREATE TABLE IF NOT EXISTS cas_doublons (
+  -- paires de cas qui décrivent sans doute le même événement (v19) :
+  -- calculées par le rapport doublons_probables (rapports/doublons.py),
+  -- tranchées par une relecture humaine (avis) ; avis_auto est réservé
+  -- à une relecture automatique, jamais prise pour une décision
+  id INTEGER PRIMARY KEY,
+  cas_id_1 INTEGER NOT NULL REFERENCES cas(id) ON DELETE CASCADE,
+  cas_id_2 INTEGER NOT NULL REFERENCES cas(id) ON DELETE CASCADE,
+  groupe INTEGER,                    -- numéro de groupe au dernier calcul
+  cas_principal_propose INTEGER REFERENCES cas(id) ON DELETE SET NULL,
+  score INTEGER NOT NULL,            -- 0-100
+  indices TEXT,                      -- « libellé +points ; ... »
+  indices_json TEXT,                 -- [{"indice": ..., "points": ...}]
+  donnees_manquantes TEXT,           -- « commune, date » : champ absent d'un des cas
+  methode TEXT,                      -- version de la méthode de calcul
+  date_calcul_utc TEXT NOT NULL,
+  -- 0 : la paire n'est plus au seuil au dernier calcul (ligne et avis gardés)
+  au_seuil INTEGER NOT NULL DEFAULT 1 CHECK (au_seuil IN (0, 1)),
+  avis_auto TEXT CHECK (avis_auto IN ('doublon', 'différent', 'incertain')),
+  justification_auto TEXT,
+  moteur_avis_auto TEXT,
+  date_avis_auto_utc TEXT,
+  avis TEXT CHECK (avis IN ('doublon', 'différent', 'incertain')),
+  commentaire TEXT,
+  date_avis_utc TEXT,
+  CHECK (cas_id_1 < cas_id_2),
+  UNIQUE (cas_id_1, cas_id_2)
+);
+CREATE INDEX IF NOT EXISTS idx_cas_doublons_cas_2 ON cas_doublons(cas_id_2);
+CREATE INDEX IF NOT EXISTS idx_cas_doublons_avis ON cas_doublons(avis, au_seuil);
+"""
+
+
+def migrer_v19(conn, simuler=False):
+    """v19 : table cas_doublons. Idempotente."""
+    existe = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' "
+                          "AND name = 'cas_doublons'").fetchone()
+    if existe:
+        return [("déjà là", "cas_doublons")]
+    if simuler:
+        return [("à créer", "cas_doublons")]
+    conn.executescript(SQL_CAS_DOUBLONS)
+    return [("créée", "cas_doublons")]
+
+
 MIGRATIONS = [
     (3, "orientations libellé + famille", migrer_v3),
     (4, "journaux + identification des sources", migrer_v4),
@@ -1486,6 +1558,8 @@ MIGRATIONS = [
     (16, "colonne sources.a_rescaper renommée a_rescraper", migrer_v16),
     (17, "seuil unique : cas_possible et cas_avere remplacent les statuts",
      migrer_v17),
+    (18, "population des communes (homonymes)", migrer_v18),
+    (19, "paires de cas doublons (cas_doublons)", migrer_v19),
 ]
 
 
@@ -1511,6 +1585,12 @@ def parser_arguments():
     ap.add_argument("--reperage", action="store_true",
                     help="simuler : lister les changements SANS rien "
                          "écrire")
+    ap.add_argument("--sans-sauvegarde", action="store_true",
+                    help="ne pas copier la base avant de la migrer "
+                         "(copie par défaut : data_ref/sauvegarder_base.py)")
+    ap.add_argument("--forcer", action="store_true",
+                    help="migrer même si le poller semble tourner sur "
+                         "cette base (déconseillé)")
     ap.add_argument("--compacter", action="store_true",
                     help="VACUUM à la fin : rend au disque la place "
                          "libérée (long sur une grosse base, demande "
@@ -1535,8 +1615,17 @@ def main():
     if os.path.abspath(chemin_eff) != os.path.abspath(args.db):
         log(f"[INFO] base résolue : {os.path.abspath(chemin_eff)}")
     args.db = chemin_eff
-    conn = sqlite3.connect(args.db)
-    conn.execute("PRAGMA foreign_keys = ON")
+    # le poller ne doit pas écrire pendant une migration
+    verrou_poller = BASE.VerrouExecution(args.db, "poller")
+    if not args.reperage and verrou_poller.est_tenu():
+        message = ("le poller tourne sur cette base ("
+                   + (verrou_poller.description() or "verrou présent") + ")")
+        if not args.forcer:
+            log(f"[REFUS] {message} : l'arrêter (touche a), puis relancer "
+                "maj_base.py ; --forcer pour passer outre.")
+            sys.exit(1)
+        log(f"[AVERTISSEMENT] {message} : migration forcée (--forcer)")
+    conn = BASE.connecter(args.db)
     tables = {t for (t,) in conn.execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'")}
     if "schema_version" not in tables:
@@ -1569,6 +1658,15 @@ def main():
     nb_changements = 0
     a_jouer = [m for m in MIGRATIONS
                if not (m[0] <= v and not (m[0] == 3 and v == 0))]
+    # copie de la base avant d'y toucher (gardée hors rotation)
+    if a_jouer and not args.reperage and not args.sans_sauvegarde:
+        conn.commit()
+        if not SAUVEGARDE.sauvegarder(args.db, suffixe=f"avant-v{SCHEMA_CIBLE}",
+                                      log=log):
+            log("[REFUS] copie de sauvegarde impossible : migration non "
+                "lancée (--sans-sauvegarde pour passer outre).")
+            conn.close()
+            sys.exit(1)
     t_migration = time.monotonic()
     for rang, (cible, libelle, fonction) in enumerate(a_jouer, 1):
         log(f"[ÉTAPE {rang}/{len(a_jouer)}] v{cible} : {libelle}")

@@ -90,6 +90,7 @@ import sys
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from polling.base import charger_etat, ouvrir_db, sauver_etat
@@ -227,6 +228,18 @@ def main():
     chemin_etat = CONFIG["fichier_etat"]
     log(f"[OPÉRATION] {' '.join(sys.argv[1:]) or '(aucun paramètre : mise en attente)'}")
 
+    # un seul poller à la fois sur une base (verrou libéré à la fin du
+    # processus, même s'il est tué) ; --check et --couverture ne font
+    # que lire
+    if not (args.check or args.couverture):
+        chemin_base, existe, _ = CHEMINS.resoudre_chemin_base(args.db)
+        verrou = BASE.VerrouExecution(chemin_base, "poller")
+        if existe and not verrou.prendre():
+            log(f"[REFUS] un poller tourne déjà sur cette base "
+                f"({verrou.description() or verrou.chemin}) : un seul à "
+                "la fois. Dans le poller en cours : touche g (Google "
+                "actualités), o (un passage), u (URL).", file=sys.stderr)
+            sys.exit(1)
     conn = ouvrir_db(args.db)
     # une exécution par lancement du poller : les scores et champs
     # extraits écrits pendant ce lancement y sont rattachés

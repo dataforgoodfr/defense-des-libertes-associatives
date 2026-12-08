@@ -15,8 +15,8 @@ from scoring import extraction_grille as EXT
 from tests import commun
 
 
-def extraire(titre, corps="", date="2026-06-10 08:00:00", lignes=()):
-    return EXT.extraire("pre_source", titre, corps, date, None,
+def extraire(titre, corps="", date="2026-06-10 08:00:00", lignes=(), url=None):
+    return EXT.extraire("pre_source", titre, corps, date, url,
                         EXT.ReferentielCommunes(lignes))
 
 
@@ -85,6 +85,141 @@ class TestChamps(unittest.TestCase):
         ids, note = ref.identifiants("Saint-Martin", "")
         self.assertEqual(ids, [10, 11])
         self.assertIn("homonymes", note)
+
+    def test_homonymes_departement_du_cas(self):
+        """Castres (Tarn / Aisne) avec Albi (Tarn) : celle du Tarn."""
+        lignes = [(1, "81004", "Albi"), (2, "81065", "Castres"),
+                  (3, "02141", "Castres")]
+        r = extraire("Albi : le maire annule le concert",
+                     "Le festival prévu à Castres est aussi annulé.",
+                     lignes=lignes)
+        noms = {c["nom"]: c for c in r["communes"]}
+        self.assertEqual(noms["Albi"]["ids"], [1])
+        self.assertEqual(noms["Castres"]["ids"], [2])
+        self.assertIn("autres lieux du cas", noms["Castres"]["note"])
+
+    def test_homonymes_population(self):
+        """Sans autre indice, la plus peuplée si l'écart est net."""
+        ref = EXT.ReferentielCommunes([(1, "81065", "Castres", 41000),
+                                       (2, "02141", "Castres", 400)])
+        ids, note = ref.identifiants("Castres")
+        self.assertEqual(ids, [1])
+        self.assertIn("plus peuplée", note)
+        # écart trop faible : les deux gardées
+        ref = EXT.ReferentielCommunes([(1, "38123", "Saint-Martin", 900),
+                                       (2, "56240", "Saint-Martin", 600)])
+        self.assertEqual(ref.identifiants("Saint-Martin")[0], [1, 2])
+
+    def test_commune_secondaire_simple_mention_ecartee(self):
+        """Une commune juste citée (« de Lyon ») n'est pas un lieu du cas ;
+        « à Lyon » l'est."""
+        lignes = [(1, "38185", "Grenoble"), (2, "69123", "Lyon")]
+        r = extraire("Grenoble : le maire annule le concert",
+                     "L'artiste, originaire de Lyon, dénonce une censure.",
+                     lignes=lignes)
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Grenoble"])
+        lignes.append((3, "38151", "Échirolles"))
+        r = extraire("Grenoble : le maire annule le concert",
+                     "Le concert prévu à Échirolles est maintenu.", lignes=lignes)
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Grenoble", "Échirolles"])
+
+    def test_commune_secondaire_autre_departement(self):
+        """Hors du département de la principale : gardée seulement si
+        elle est dans le titre ou l'URL."""
+        lignes = [(1, "38185", "Grenoble"), (2, "69123", "Lyon")]
+        texte = "Le concert prévu à Lyon est maintenu."
+        r = extraire("Grenoble : le maire annule le concert", texte,
+                     lignes=lignes)
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Grenoble"])
+        r = extraire("Grenoble : le maire annule le concert", texte,
+                     lignes=lignes, url="https://ex.fr/grenoble-et-lyon-concerts")
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Grenoble", "Lyon"])
+
+    def test_autre_departement_principale_homonyme(self):
+        """Principale à homonymes départagée par la population (Castres
+        du Tarn) : Paris, cité ailleurs, est écarté."""
+        r = extraire("Castres : le maire annule la pièce",
+                     "La pièce, jouée à Paris l'an dernier, est déprogrammée.",
+                     lignes=[(1, "81065", "Castres", 41000),
+                             (2, "02142", "Castres", 400),
+                             (3, "75056", "Paris", 2100000)])
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Castres"])
+        self.assertEqual(r["communes"][0]["ids"], [1])
+
+    def test_debut_de_nom_seulement_apres_tournure_forte(self):
+        """« Kanye West » n'est pas West-Cappel ; « à Sablé » est
+        Sablé-sur-Sarthe."""
+        lignes = [(1, "59657", "West-Cappel"), (2, "72264", "Sablé-sur-Sarthe")]
+        r = extraire("Les concerts de Kanye West annulés",
+                     "Le rappeur Kanye West ne chantera pas.", lignes=lignes)
+        self.assertEqual(r["communes"], [])
+        r = extraire("Subvention retirée à Sablé", lignes=lignes)
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Sablé-sur-Sarthe"])
+
+    def test_nom_court_rattache_au_nom_long(self):
+        """« Bagnols » est Bagnols-sur-Cèze, pas les communes Bagnols."""
+        lignes = [(1, "30028", "Bagnols-sur-Cèze"), (2, "63028", "Bagnols"),
+                  (3, "69017", "Bagnols")]
+        r = extraire("La mairie de Bagnols-sur-Cèze supprime une subvention",
+                     "Le maire de Bagnols assume. La mairie de Bagnols "
+                     "parle de budget.", lignes=lignes)
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Bagnols-sur-Cèze"])
+
+    def test_lieu_d_institution_ignore(self):
+        """« tribunal administratif de Nîmes » n'est pas le lieu du cas."""
+        lignes = [(1, "84087", "Orange"), (2, "30189", "Nîmes")]
+        r = extraire("Le maire RN annule un concert",
+                     "Le concert prévu à Orange est annulé. Le producteur saisit "
+                     "le tribunal administratif de Nîmes. Audience au tribunal "
+                     "administratif de Nîmes le 3 août ; le tribunal "
+                     "administratif de Nîmes tranchera.", lignes=lignes)
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Orange"])
+
+    def test_institution_dans_un_titre_seul(self):
+        """Titre seul (résumé Google) : la ville du tribunal n'est pas
+        retenue, même en repli."""
+        r = extraire("Une mairie RN annule un concert, l'affaire bientôt devant "
+                     "le tribunal administratif de Nîmes")
+        self.assertEqual(r["communes"], [])
+
+    def test_lieu_de_la_structure(self):
+        """« l'association Trans Musicales de Rennes » l'emporte sur un
+        « à Paris » cité au passage."""
+        lignes = [(1, "35238", "Rennes"), (2, "75056", "Paris")]
+        r = extraire("Un député veut supprimer les subventions des Trans Musicales",
+                     "Le député vise l'association Trans Musicales de Rennes. "
+                     "Le nom vient du disque Trans-Musiques, Concert à Paris.",
+                     lignes=lignes)
+        self.assertEqual(r["communes"][0]["nom"], "Rennes")
+
+    def test_enumeration(self):
+        """« les maires de Chartres, Caen et Tours » : les trois."""
+        lignes = [(1, "28085", "Chartres"), (2, "14118", "Caen"),
+                  (3, "37261", "Tours")]
+        r = extraire("Les maires de Chartres, Caen et Tours demandent "
+                     "l'annulation des concerts", lignes=lignes)
+        self.assertEqual(sorted(c["nom"] for c in r["communes"]),
+                         ["Caen", "Chartres", "Tours"])
+
+    def test_bonus_url(self):
+        """À indices égaux, la commune de l'URL l'emporte."""
+        lignes = [(1, "54395", "Nancy"), (2, "86194", "Poitiers")]
+        r = extraire("Un festival perd sa subvention",
+                     "Le festival, à Poitiers l'an dernier, se tient à Nancy.",
+                     lignes=lignes,
+                     url="https://ex.fr/nancy/la-region-suspend-le-festival")
+        self.assertEqual(r["communes"][0]["nom"], "Nancy")
+
+    def test_nom_ambigu_sans_tournure_forte(self):
+        """« la Saône », « de Dieudonné » ne sont pas des lieux ;
+        « à Dieudonné » l'est."""
+        lignes = [(1, "60196", "Dieudonné"), (2, "70000", "Saône")]
+        r = extraire("Le spectacle de Dieudonné annulé",
+                     "La salle au bord de la Saône refuse la date.",
+                     lignes=lignes)
+        self.assertEqual(r["communes"], [])
+        r = extraire("Concert annulé à Dieudonné", lignes=lignes)
+        self.assertEqual([c["nom"] for c in r["communes"]], ["Dieudonné"])
 
     def test_auteur_et_orientation(self):
         r = extraire("Le maire RN de Perpignan déprogramme la pièce")

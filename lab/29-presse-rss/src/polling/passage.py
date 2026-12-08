@@ -6,6 +6,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from commun import base as BASE
 from commun import journal as JOURNAL
 from ingestion.detection import resume_detection
 from polling.base import lire_flux_actifs
@@ -21,12 +22,30 @@ from polling.scraping.file import rattraper_scraping
 _NUM_PASSAGE = 0
 
 
+def _integrer(conn, resultat, urls_vues):
+    """Intègre un flux lu et valide aussitôt ; base verrouillée :
+    annulation, attente et nouvel essai (compteurs d'URL du passage
+    remis dans leur état d'avant le flux)."""
+    avant = dict(urls_vues)
+
+    def travail():
+        urls_vues.clear()
+        urls_vues.update(avant)
+        return integrer_resultat(conn, resultat, urls_vues)
+
+    return BASE.reessayer_si_verrou(
+        conn, travail, f"flux {resultat['flux'].get('url', '')}")
+
+
 def passage(conn, etat, scraping_actif=False, types_flux=None):
     """Un passage : phase flux (parallèle) -> pre_sources, puis
-    scraping optionnel -> sources. Transaction : toute interruption
-    (Ctrl+C, erreur interne) annule le passage ENTIER (rollback) :
-    les articles non commités seront redétectés au prochain passage,
-    sans doublon (UNIQUE flux_id + url_page). types_flux : ne lire que
+    scraping optionnel -> sources. Transactions courtes : chaque flux
+    intégré est validé aussitôt (aucun verrou tenu pendant la lecture
+    réseau des autres flux ni pendant l'attente des reprises) ; base
+    verrouillée par un autre programme : l'intégration du flux est
+    rejouée (commun/base.py). Une interruption (Ctrl+C, erreur interne)
+    n'annule que le flux en cours : ses articles seront redétectés au
+    prochain passage, sans doublon (UNIQUE flux_id + url_page). types_flux : ne lire que
     ces types de flux, sans attendre leur échéance (voir
     polling/flux/frequences.py)."""
     global _NUM_PASSAGE
@@ -42,7 +61,7 @@ def passage(conn, etat, scraping_actif=False, types_flux=None):
         if not actifs:
             log("  [ATTENTION] aucun flux actif dans la base "
                 "(UPDATE flux SET actif = 1 ...)", file=sys.stderr)
-            conn.commit()
+            BASE.valider(conn)
             return
         # fréquence propre à chaque type de flux (Google actualités
         # toutes les 4 h...) : seuls les flux à échéance sont lus
@@ -75,8 +94,7 @@ def passage(conn, etat, scraping_actif=False, types_flux=None):
                     nb_erreurs += 1
                     erreur_passage.append(src)
                     continue
-                nvc, dbl, tot, err = integrer_resultat(
-                    conn, resultat, urls_vues)
+                nvc, dbl, tot, err = _integrer(conn, resultat, urls_vues)
                 total_nouveaux += nvc
                 total_doublons += dbl
                 total_articles += tot
@@ -117,8 +135,7 @@ def passage(conn, etat, scraping_actif=False, types_flux=None):
                         nb_erreurs += 1
                         erreur_passage.append(src)
                         continue
-                    nvc, dbl, tot, err = integrer_resultat(
-                        conn, resultat, urls_vues)
+                    nvc, dbl, tot, err = _integrer(conn, resultat, urls_vues)
                     total_nouveaux += nvc
                     total_doublons += dbl
                     total_articles += tot
@@ -126,7 +143,7 @@ def passage(conn, etat, scraping_actif=False, types_flux=None):
                         nb_erreurs += 1
                         erreur_passage.append(resultat["flux"])
 
-        conn.commit()
+        BASE.valider(conn)
         # synthèse puis séparateur de fin de la lecture des flux
         log(f"  [FLUX] bilan : {total_nouveaux} nouvelle(s) pre_source(s), "
             f"{total_doublons} déjà connue(s), {nb_erreurs} flux en erreur")
@@ -138,7 +155,7 @@ def passage(conn, etat, scraping_actif=False, types_flux=None):
         if scraping_actif and CONFIG.get("scraping", {}).get("activer"):
             limite = CONFIG["scraping"].get("nb_pages_par_passage", 20)
             rattraper_scraping(conn, etat, limite=limite)
-            conn.commit()
+            BASE.valider(conn)
         elif (CONFIG.get("scraping", {}).get("activer")
               and CONFIG["scraping"].get("pages_par_passage_en_boucle", 0)):
             # en boucle : petit budget de pages par passage, les
@@ -148,7 +165,7 @@ def passage(conn, etat, scraping_actif=False, types_flux=None):
                 conn, etat,
                 limite=CONFIG["scraping"]["pages_par_passage_en_boucle"],
                 enrichissement=False)
-            conn.commit()
+            BASE.valider(conn)
 
         nb_inter = sum(1 for v in urls_vues.values() if v > 1)
         resume = (f"-> {total_nouveaux} nouvelle(s) pre_source(s), "
@@ -165,15 +182,21 @@ def passage(conn, etat, scraping_actif=False, types_flux=None):
         JOURNAL.fin_etape(f"passage n°{numero}", niveau=1)
     except KeyboardInterrupt:
         conn.rollback()
-        log("    [INTERRUPTION] passage annulé (rollback) : les "
+        log("    [INTERRUPTION] flux en cours annulé (rollback) : ses "
             "articles seront redétectés au prochain passage, sans "
-            "doublon.", file=sys.stderr)
+            "doublon ; les flux déjà intégrés sont enregistrés.",
+            file=sys.stderr)
         raise
     except Exception as exc:
         conn.rollback()
         log(f"    [ERREUR PASSAGE] {type(exc).__name__}: {exc} : "
-            f"passage annulé (rollback), reprise au prochain "
-            f"passage.", file=sys.stderr)
+            f"fin du passage (étape en cours annulée, flux déjà "
+            f"intégrés enregistrés), reprise au prochain passage.",
+            file=sys.stderr)
+        if BASE.est_verrou(exc):
+            log("    base occupée trop longtemps par un autre programme "
+                "(rescorage, nettoyage, DBeaver avec une transaction "
+                "ouverte ?).", file=sys.stderr)
         if isinstance(exc, OSError):
             log("    l'écriture d'un fichier a échoué : disque ou "
                   "fichier verrouillé (base ouverte dans un autre "

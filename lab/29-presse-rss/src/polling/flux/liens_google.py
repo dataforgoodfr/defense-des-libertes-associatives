@@ -12,6 +12,7 @@ from polling.flux import google_news
 from polling.flux.google_news import est_lien_google
 from polling.outils import log, normaliser_url_article
 from polling.parametres import CONFIG
+from scoring import nlp_scoring as NLP_SCORING
 
 
 def supprimer_pre_source(conn, pre_source_id):
@@ -37,7 +38,9 @@ def fusionner_pre_source(conn, de, vers, url_finale):
         référence = URL de l'article si c'était le lien Google) ; un
         lien déjà présent pour le même cas n'est pas dupliqué ;
       - valeurs automatiques des cas (cas_champs_auto) : rattachées ;
-      - prioritaire : `vers` devient prioritaire si `de` l'était.
+      - prioritaire : `vers` devient prioritaire si `de` l'était ;
+      - cas : si l'article porte alors plusieurs cas, ils sont
+        fusionnés (nlp_scoring.fusionner_cas_article).
     Retourne le texte du report pour la trace."""
     flag_de, prio_de = conn.execute(
         "SELECT cas_flag_reel, prioritaire FROM pre_sources WHERE id = ?",
@@ -70,6 +73,17 @@ def fusionner_pre_source(conn, de, vers, url_finale):
     if prio_de:
         conn.execute("UPDATE pre_sources SET prioritaire = 1 WHERE id = ?", (vers,))
     supprimer_pre_source(conn, de)
+    # un seul cas par article : les cas de `de` et de `vers` sont
+    # fusionnés (sauf décisions humaines multiples : voir
+    # nlp_scoring.fusionner_cas_article)
+    cas_ids = NLP_SCORING.cas_de_l_article(conn, pre_source_id=vers)
+    if len(cas_ids) > 1:
+        principal = NLP_SCORING.fusionner_cas_article(conn, cas_ids)
+        if principal:
+            reports.append(f"cas fusionnés dans le cas {principal}")
+    else:
+        for cas_id in cas_ids:
+            NLP_SCORING.regrouper_lignes_cas(conn, cas_id)
     return ", ".join(reports)
 
 

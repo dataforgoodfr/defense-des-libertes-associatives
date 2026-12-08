@@ -1,5 +1,5 @@
 """
-nlp_scoring.py v4.0 — détection des cas branchée sur la base SQLite
+nlp_scoring.py v4.1 — détection des cas branchée sur la base SQLite
 =================================================================
 
 DFG libertés culturelles. Pour chaque article (pre_source : résumé du
@@ -63,6 +63,7 @@ if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from cas import cas_entrave as GRILLE  # grille des cas DFG
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from commun import reglages as REGLAGES
@@ -72,7 +73,7 @@ from scoring import perimetre as PERIM  # langue, cas à l'étranger
 from scoring import score_detection as SD  # score v2, poids appris
 from scoring import victimes as VICTIMES  # victimes : structure ciblée
 
-VERSION = "v4.0"
+VERSION = "v4.1"
 # libellé de ce module dans la table executions
 LIBELLE_MOTEUR = "nlp_scoring v4.0"
 # schéma minimal de la base (data_ref/maj_base.py)
@@ -460,7 +461,9 @@ def _valeurs_brouillon(ext, titre_cible, date_cible, victimes):
     date de l'article, « (à préciser) », vide ; les victimes
     (victimes.py) servent de repli pour la structure ciblée."""
     champs = ext["champs"]
-    trouves = {"description"}
+    # la description courte compte comme trouvée si l'extraction en
+    # propose une (jamais une copie du titre : construire_description)
+    trouves = {"description"} if champs["description"][0] else set()
 
     def retenue(champ, defaut):
         valeur, confiance, _ = champs.get(champ, ("", "", ""))
@@ -471,8 +474,8 @@ def _valeurs_brouillon(ext, titre_cible, date_cible, victimes):
     valeurs = {
         "titre": retenue("titre", (titre_cible or "").strip()),
         # description courte (extrait de 2-3 phrases), jamais le texte
-        # intégral de l'article
-        "description": champs["description"][0] or (titre_cible or ""),
+        # intégral de l'article ni une copie du titre : vide sinon
+        "description": champs["description"][0] or "",
         "date_cas": retenue("date_cas", champs["date_cas"][0]
                             or (date_cible or "")[:10]),
         "structure_ciblee": retenue("structure_ciblee", None),
@@ -534,6 +537,11 @@ def ecrire_brouillon(conn, cible_type, cible_id, texte, resultat,
     Auteurs et communes ajoutés à la main sont gardés (seules les
     lignes automatiques précédentes sont remplacées)."""
     cas_ids = _cas_lies(conn, cible_type, cible_id)
+    if len(cas_ids) > 1:
+        # un seul cas par article : les cas en trop sont fusionnés
+        principal = fusionner_cas_article(conn, cas_ids, horodatage)
+        if principal:
+            cas_ids = [principal]
     validation = _validation(conn, cas_ids[0]) if cas_ids else None
     if validation == 0:
         return cas_ids[0]
@@ -562,7 +570,11 @@ def ecrire_brouillon(conn, cible_type, cible_id, texte, resultat,
             (cas_id,)))
         a_ecrire = {}
         for champ, valeur in valeurs.items():
-            actuelle = actuelles.get(champ)
+            actuelle = enregistree = actuelles.get(champ)
+            if (champ == "description" and actuelle
+                    and EXT.meme_que_titre(actuelle, titre)
+                    and not champ_modifie_a_la_main(actuelle, champ, auto)):
+                actuelle = ""          # ancienne copie du titre : remplaçable
             if champ_modifie_a_la_main(actuelle, champ, auto):
                 continue                       # saisie manuelle
             if validation == 1 and actuelle not in VIDES:
@@ -573,7 +585,9 @@ def ecrire_brouillon(conn, cible_type, cible_id, texte, resultat,
                 continue                       # la source prime
             if champ not in trouves and actuelle not in VIDES:
                 continue                       # pas de régression
-            if valeur != actuelle:
+            if not valeur and enregistree and validation == 1:
+                continue                       # cas avéré : jamais vidé
+            if valeur != enregistree:
                 a_ecrire[champ] = valeur
         complements = {}
         if cible_type == "source":
@@ -681,7 +695,9 @@ def _lier_cible(conn, cas_id, cible_type, cible_id, url, media_id):
     URL : la source d'une pre_source déjà rattachée (même URL de
     référence) complète la ligne existante (source_id) ; une URL de
     référence changée (règles de nettoyage enrichies) met la ligne à
-    jour au lieu d'en créer une seconde."""
+    jour au lieu d'en créer une seconde. Puis une seule ligne par
+    article (regrouper_lignes_cas : lien Google remplacé par l'URL de
+    la page, pre_source et source réunies)."""
     url_cas = url or f"{cible_type}#{cible_id}"
     colonne = "source_id" if cible_type == "source" else "pre_source_id"
     if conn.execute(f"SELECT 1 FROM cas_sources WHERE cas_id = ? "
@@ -689,19 +705,176 @@ def _lier_cible(conn, cas_id, cible_type, cible_id, url, media_id):
         conn.execute(f"UPDATE OR IGNORE cas_sources SET url = ? "
                      f"WHERE cas_id = ? AND {colonne} = ?",
                      (url_cas, cas_id, cible_id))
-        return
-    maj = conn.execute(
-        f"UPDATE cas_sources SET {colonne} = ?, "
-        f"media_id = COALESCE(media_id, ?) "
-        f"WHERE cas_id = ? AND url = ? AND {colonne} IS NULL",
-        (cible_id, media_id, cas_id, url_cas))
-    if maj.rowcount == 0:
+        maj = None
+    else:
+        maj = conn.execute(
+            f"UPDATE cas_sources SET {colonne} = ?, "
+            f"media_id = COALESCE(media_id, ?) "
+            f"WHERE cas_id = ? AND url = ? AND {colonne} IS NULL",
+            (cible_id, media_id, cas_id, url_cas))
+    if maj is not None and maj.rowcount == 0:
         conn.execute(
             "INSERT OR IGNORE INTO cas_sources (cas_id, url, media_id, "
             "source_id, pre_source_id) VALUES (?, ?, ?, ?, ?)",
             (cas_id, url_cas, media_id,
              cible_id if cible_type == "source" else None,
              cible_id if cible_type == "pre_source" else None))
+    # une ligne par article (lien Google remplacé, pre_source et source
+    # d'un même article réunies)
+    regrouper_lignes_cas(conn, cas_id)
+
+
+def url_article(conn, source_id, pre_source_id):
+    """URL de référence d'un article (commun/urls.py, url_reference) :
+    celle de la page scrapée (URL canonique, og:url, URL finale, URL
+    demandée) si elle est connue, sinon celle de la pre_source ; jamais
+    un lien Google. '' si aucune ne convient."""
+    if source_id:
+        r = conn.execute("SELECT url_canonique, og_url, url_finale, url "
+                         "FROM sources WHERE id = ?", (source_id,)).fetchone()
+        if r and (url := URLS.url_reference(*r)):
+            return url
+    if pre_source_id:
+        r = conn.execute("SELECT url_page FROM pre_sources WHERE id = ?",
+                         (pre_source_id,)).fetchone()
+        if r and (url := URLS.url_reference(url_page=r[0])):
+            return url
+    return ""
+
+
+def cas_touche(conn, cas_id):
+    """True si le cas a été validé (cas_avere renseigné) ou corrigé à
+    la main (cas_affine) : il porte une décision humaine."""
+    return _validation(conn, cas_id) is not None or cas_affine(conn, cas_id)
+
+
+def fusionner_cas_article(conn, cas_ids, horodatage=None):
+    """Plusieurs cas sur un même article (un seul cas par article) :
+    fusion dans le cas principal. Arrive quand plusieurs entrées du
+    même article (flux RSS, recherche Google...) ont chacune créé un
+    cas avant que le lien Google soit résolu ou la page scrapée.
+
+    Cas principal : celui qui porte une décision humaine (cas_touche),
+    sinon le plus ancien. Fusion seulement si AU PLUS UN cas porte une
+    décision humaine : sinon rien n'est fait (le rapport
+    doublons_probables remonte la paire, indice « même article ») et
+    None est retourné.
+    Fusion : les articles des autres cas (cas_sources) passent au cas
+    principal, une ligne par article (regrouper_lignes_cas) ; les
+    autres cas sont supprimés avec leurs auteurs, communes et valeurs
+    automatiques (automatiques par construction : ils ne portent pas
+    de décision humaine ; le scoring de l'article les recalcule pour
+    le cas principal). Retourne l'id du cas principal."""
+    cas_ids = sorted(set(cas_ids))
+    if len(cas_ids) < 2:
+        return cas_ids[0] if cas_ids else None
+    touches = [c for c in cas_ids if cas_touche(conn, c)]
+    if len(touches) > 1:
+        log(f"      [CAS] même article porté par plusieurs cas validés ou "
+            f"corrigés ({', '.join(map(str, touches))}) : pas de fusion "
+            "automatique, à trancher (rapport doublons_probables)")
+        return None
+    principal = touches[0] if touches else cas_ids[0]
+    autres = [c for c in cas_ids if c != principal]
+    for autre in autres:
+        for url, media, sid, pid in conn.execute(
+                "SELECT url, media_id, source_id, pre_source_id FROM "
+                "cas_sources WHERE cas_id = ?", (autre,)).fetchall():
+            if conn.execute("SELECT 1 FROM cas_sources WHERE cas_id = ? "
+                            "AND url = ?", (principal, url)).fetchone():
+                conn.execute(
+                    "UPDATE cas_sources SET media_id = COALESCE(media_id, ?), "
+                    "source_id = COALESCE(source_id, ?), "
+                    "pre_source_id = COALESCE(pre_source_id, ?) "
+                    "WHERE cas_id = ? AND url = ?", (media, sid, pid, principal, url))
+            else:
+                conn.execute(
+                    "INSERT INTO cas_sources (cas_id, url, media_id, source_id, "
+                    "pre_source_id) VALUES (?, ?, ?, ?, ?)",
+                    (principal, url, media, sid, pid))
+        # suppression explicite (indépendante du réglage des clés étrangères)
+        for table in ("cas_sources", "cas_auteurs", "cas_communes",
+                      "cas_champs_auto"):
+            conn.execute(f"DELETE FROM {table} WHERE cas_id = ?", (autre,))
+        if BASE.table_existe(conn, "cas_doublons"):
+            conn.execute("DELETE FROM cas_doublons WHERE cas_id_1 = ? "
+                         "OR cas_id_2 = ?", (autre, autre))
+        conn.execute("DELETE FROM cas WHERE id = ?", (autre,))
+    regrouper_lignes_cas(conn, principal)
+    conn.execute("UPDATE cas SET date_modification_utc = ? WHERE id = ?",
+                 (horodatage or maintenant_sql(), principal))
+    log(f"      [CAS] même article : cas {', '.join(map(str, autres))} "
+        f"fusionné(s) dans le cas {principal}")
+    return principal
+
+
+def cas_de_l_article(conn, pre_source_id=None, source_id=None):
+    """Cas rattachés à un article : à sa pre_source, à sa page, ou aux
+    autres pre_sources de la même page."""
+    if pre_source_id and not source_id:
+        r = conn.execute("SELECT source_id FROM pre_sources WHERE id = ?",
+                         (pre_source_id,)).fetchone()
+        source_id = r[0] if r else None
+    if source_id:
+        return _cas_lies(conn, "source", source_id)
+    return _cas_lies(conn, "pre_source", pre_source_id) if pre_source_id else []
+
+
+def regrouper_lignes_cas(conn, cas_id):
+    """Une seule ligne cas_sources par article d'un cas, avec la
+    meilleure URL de référence (url_article).
+
+    Un même article peut avoir laissé plusieurs lignes : la pre_source
+    rattachée quand son URL était encore un lien Google, puis sa page
+    scrapée rattachée avec l'URL du média ; ou une pre_source et sa
+    source rattachées séparément. Les lignes d'un même article (même
+    source, ou pre_source dont la page est cette source) sont fondues
+    en une : pre_source, source et média repris de l'une ou l'autre,
+    URL recalculée. Une ligne seule dont l'URL est un lien Google
+    reçoit l'URL de l'article si elle est connue. Retourne le nombre de
+    lignes supprimées ou corrigées."""
+    lignes = conn.execute(
+        "SELECT url, media_id, source_id, pre_source_id FROM cas_sources "
+        "WHERE cas_id = ?", (cas_id,)).fetchall()
+    groupes = {}
+    for url, media, sid, pid in lignes:
+        if not sid and pid:
+            r = conn.execute("SELECT source_id FROM pre_sources WHERE id = ?",
+                             (pid,)).fetchone()
+            sid_article = r[0] if r else None
+        else:
+            sid_article = sid
+        cle = (("source", sid_article) if sid_article
+               else ("pre_source", pid) if pid else ("url", url))
+        groupes.setdefault(cle, []).append((url, media, sid, pid))
+    corrigees = 0
+    for (genre, ident), membres in groupes.items():
+        sid = ident if genre == "source" else None
+        pid = next((m[3] for m in membres if m[3]), None)
+        media = next((m[1] for m in membres if m[1]), None)
+        actuelles = [m[0] for m in membres]
+        meilleure = (url_article(conn, sid, pid)
+                     or next((u for u in actuelles if not URLS.est_lien_google(u)),
+                             actuelles[0]))
+        if len(membres) == 1 and actuelles[0] == meilleure:
+            continue
+        conn.executemany("DELETE FROM cas_sources WHERE cas_id = ? AND url = ?",
+                         [(cas_id, u) for u in actuelles])
+        # une autre ligne du cas porte déjà cette URL : elle est complétée
+        if conn.execute("SELECT 1 FROM cas_sources WHERE cas_id = ? AND url = ?",
+                        (cas_id, meilleure)).fetchone():
+            conn.execute(
+                "UPDATE cas_sources SET media_id = COALESCE(media_id, ?), "
+                "source_id = COALESCE(source_id, ?), "
+                "pre_source_id = COALESCE(pre_source_id, ?) "
+                "WHERE cas_id = ? AND url = ?", (media, sid, pid, cas_id, meilleure))
+        else:
+            conn.execute(
+                "INSERT INTO cas_sources (cas_id, url, media_id, source_id, "
+                "pre_source_id) VALUES (?, ?, ?, ?, ?)",
+                (cas_id, meilleure, media, sid, pid))
+        corrigees += len(membres)
+    return corrigees
 
 
 def maj_candidature(conn, cible_type, cible_id, texte, resultat,
@@ -1004,12 +1177,12 @@ def relancer(conn, cible="toutes", max_cibles=0, seulement_nouvelles=False,
         suivi = JOURNAL.Progression("pre_sources", len(lignes))
         for rang, (pid, titre, contenu) in enumerate(lignes, 1):
             if taille_paquet and rang % taille_paquet == 0:
-                conn.commit()
+                BASE.valider(conn)
             compter(st, scorer_pre_source(conn, pid, titre, contenu))
             suivi.avancer()
         suivi.terminer()
         resume("pre_sources", st, reste_pre)
-        conn.commit()
+        BASE.valider(conn)
 
     if cible in ("toutes", "sources"):
         lignes = conn.execute(
@@ -1026,7 +1199,7 @@ def relancer(conn, cible="toutes", max_cibles=0, seulement_nouvelles=False,
         suivi = JOURNAL.Progression("sources", len(lignes))
         for rang, (sid, titre, sous_titre, contenu, url) in enumerate(lignes, 1):
             if taille_paquet and rang % taille_paquet == 0:
-                conn.commit()
+                BASE.valider(conn)
             compter(st, scorer_source(conn, sid, titre, sous_titre, contenu,
                                       url=url))
             suivi.avancer()
@@ -1065,7 +1238,7 @@ def reextraire(conn, cible="toutes", taille_paquet=TAILLE_PAQUET):
             nb += 1
             suivi.avancer()
             if taille_paquet and nb % taille_paquet == 0:
-                conn.commit()
+                BASE.valider(conn)
         suivi.terminer()
     return nb
 
@@ -1137,8 +1310,7 @@ def ouvrir_base(chemin_demande):
     if os.path.abspath(chemin) != os.path.abspath(chemin_demande):
         log(f"[INFO] base résolue : {os.path.abspath(chemin)}")
 
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     try:
         verifier_base(conn, chemin)
     except RefusBase as refus:
@@ -1154,7 +1326,7 @@ def lancer_extraction_seule(conn, cible, parametres, t0):
     demarrer_execution(conn, "extraction", parametres, moteurs=EXT.LIBELLE)
     nb = reextraire(conn, cible)
     terminer_execution(conn, nb)
-    conn.commit()
+    BASE.valider(conn)
     log(f"[OK] extraction refaite pour {nb} candidat(s) en "
         f"{(datetime.now(UTC) - t0).total_seconds():.1f} s ; "
         "historique dans extractions_champs (comparaison : "
@@ -1168,7 +1340,7 @@ def lancer_relance(conn, args, parametres, t0):
     stats = relancer(conn, args.cible, max(0, args.max),
                      args.seulement_nouvelles)
     terminer_execution(conn, sum(st["total"] for st in stats.values()))
-    conn.commit()
+    BASE.valider(conn)
     duree = (datetime.now(UTC) - t0).total_seconds()
     sp, ss = stats["pre_source"], stats["source"]
     log("[OK] " + str(sp["total"]) + " pre-source(s) et "

@@ -46,7 +46,6 @@ Usage :
 import argparse
 import os
 import re
-import sqlite3
 import sys
 from datetime import UTC, date, datetime, timedelta
 
@@ -56,6 +55,7 @@ from datetime import UTC, date, datetime, timedelta
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 
@@ -184,12 +184,8 @@ def analyser(valeur, mois_jour=False, garde_date_seule=False):
 
 def colonnes_cibles(conn):
     cibles = []
-    for (table,) in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' "
-            "AND name NOT LIKE 'sqlite_%' ORDER BY name"):
-        for col in conn.execute(
-                f"PRAGMA table_info({table})"):
-            nom = col[1]
+    for table in sorted(BASE.tables(conn)):
+        for nom in BASE.colonnes(conn, table):
             if nom.endswith("_utc") or nom in COLONNES_EXTRA:
                 cibles.append((table, nom))
     return cibles
@@ -232,8 +228,7 @@ def main():
     if os.path.abspath(chemin) != os.path.abspath(args.db):
         log(f"[INFO] base résolue : {os.path.abspath(chemin)}")
 
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     cibles = colonnes_cibles(conn)
     log(f"[{'APPLICATION' if args.appliquer else 'REPÉRAGE'}] "
         f"{len(cibles)} colonne(s) de date "

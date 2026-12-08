@@ -530,7 +530,21 @@ class TestRapportsValidation(unittest.TestCase):
             "rapports/rapports_validation.py", "--db", self.db,
             "--rapport", "export_cas", "--sortie", sortie_csv)
         self.assertEqual(rc, 0, sortie)
-        entetes, lignes = lire_csv(sortie_csv)
+        # export simple : champs essentiels, provenance, doublon
+        entetes_s, lignes_s = lire_csv(sortie_csv)
+        s = {e: i for i, e in enumerate(entetes_s)}
+        simple = next(x for x in lignes_s if x[s["cas_id"]] == str(cas1))
+        self.assertEqual((simple[s["validation"]], simple[s["type_flux"]],
+                          simple[s["source_id"]], simple[s["pre_source_id"]],
+                          simple[s["score_pre_source"]], simple[s["doublon_possible"]]),
+                         ("à valider", "Google actualités", str(sid), str(pid), "85", "non"))
+        self.assertNotIn("fournisseur_flux_nom", entetes_s)
+        # validations humaines des articles (étiquette, revue métier)
+        self.assertEqual((simple[s["cas_flag_reel_pre_source"]],
+                          simple[s["cas_flag_reel_source"]], simple[s["cas_sma"]]),
+                         ("", "1", "1"))
+        # export détaillé, à côté
+        entetes, lignes = lire_csv(os.path.join(self.dossier.name, "export_cas_detail.csv"))
         c = {e: i for i, e in enumerate(entetes)}
         self.assertEqual(len(lignes), 2)
         ligne = next(x for x in lignes if x[c["cas_id"]] == str(cas1))
@@ -553,7 +567,9 @@ class TestRapportsValidation(unittest.TestCase):
         self.assertEqual(ligne[c["consequence"]], "Annulation d'événement")
         manuel = next(x for x in lignes if x[c["origine"]] == "manuel")
         self.assertEqual(manuel[c["url_reference"]], "")
-        self.assertIn("[EXPORT CAS] 2 cas, 2 ligne(s)", sortie)
+        self.assertIn("[EXPORT CAS] 2 cas (une ligne par cas), 2 article(s)", sortie)
+        self.assertIn("1 Google actualités", sortie)
+        self.assertEqual((ligne[c["nb_articles"]], ligne[c["nb_doublons"]]), ("1", "0"))
 
         # période sur la date de création du cas
         rc, sortie = commun.lancer_py(
@@ -562,7 +578,7 @@ class TestRapportsValidation(unittest.TestCase):
             "--depuis", "2026-11-01")
         self.assertEqual(rc, 0, sortie)
         _, lignes = lire_csv(sortie_csv)
-        self.assertEqual([x[c["cas_id"]] for x in lignes], [str(cas1)])
+        self.assertEqual([x[s["cas_id"]] for x in lignes], [str(cas1)])
 
     def test_refus_table_absente(self):
         conn = sqlite3.connect(self.db)

@@ -47,7 +47,6 @@ actualités).
 import argparse
 import difflib
 import os
-import sqlite3
 import sys
 import unicodedata
 from urllib.parse import quote_plus, urlsplit
@@ -58,6 +57,7 @@ from urllib.parse import quote_plus, urlsplit
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from polling import outils as OUTILS
@@ -117,8 +117,7 @@ def resoudre_chemin_base(chemin):
 
 
 def verifier_base(conn, chemin):
-    colonnes = {r[1] for r in conn.execute(
-        "PRAGMA table_info(pre_sources)")}
+    colonnes = set(BASE.colonnes(conn, "pre_sources"))
     if "url_origine" not in colonnes:
         log(f"[REFUS] {chemin} : pre_sources.url_origine absent "
             f"(schéma < v11). Lancez d'abord : uv run python src/data_ref/maj_base.py "
@@ -218,9 +217,7 @@ def ouvrir_base(chemin_demande):
     if os.path.abspath(chemin) != os.path.abspath(chemin_demande):
         log(f"[INFO] base résolue : {os.path.abspath(chemin)}")
 
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     verifier_base(conn, chemin)
 
     return conn, chemin

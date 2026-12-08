@@ -140,3 +140,22 @@ types_flux = ["google"]
 # page (scoring/nlp_scoring.py) ; false (ou option --sans-nlp) : rien
 # n'est scoré pendant la collecte
 activer = true
+
+[sauvegarde]
+# copie de la base par le poller (data_ref/sauvegarder_base.py) : après
+# un passage, si la dernière copie a plus de intervalle_heures. Copie
+# sûre pendant que la base est utilisée, contrôlée, avec rotation.
+activer = true
+intervalle_heures = 24
+# dossier des copies ; vide = sauvegardes/ à côté de la base
+# (lab/data/sauvegardes/). Mieux : un autre disque (chemin absolu) ;
+# relatif = depuis lab/29-presse-rss/
+dossier = ""
+# copies gardées : une par jour sur garder_jours jours, puis une par
+# semaine sur garder_semaines semaines, et jamais plus de
+# retention_max_jours jours (avec 7, les copies hebdomadaires ne jouent
+# pas : relever à 35 pour les garder). Les copies faites avant une
+# migration ne sont jamais supprimées.
+garder_jours = 7
+garder_semaines = 4
+retention_max_jours = 7

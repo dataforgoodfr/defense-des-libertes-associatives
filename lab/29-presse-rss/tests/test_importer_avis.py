@@ -158,5 +158,38 @@ class TestImporterExportCas(unittest.TestCase):
                       "sources.cas_sma : 1)", sortie)
 
 
+    def test_export_une_ligne_par_cas(self):
+        """Export d'une ligne par cas : valeurs d'articles séparées par
+        « | » ; contrôle du titre dans la cellule qui réunit les titres ;
+        ligne aux colonnes de longueurs différentes écartée."""
+        conn = sqlite3.connect(self.db)
+        conn.execute("INSERT INTO sources (id, url, titre) VALUES "
+                     "(6, 'https://s/6', 'Exposition | décrochée')")
+        conn.commit()
+        conn.close()
+        entete = (*self.ENTETE, "nb_articles")
+        with open(self.fichier, "w", encoding="utf-8-sig", newline="") as f:
+            w = csv.writer(f, delimiter=";")
+            w.writerow(entete)
+            # cas à deux articles : pre_source 20 (source 5) et source 6,
+            # titre de la source 6 contenant lui-même « | »
+            w.writerow(["1", "Concert annulé à Orange | Exposition | décrochée",
+                        "20 | ", "5 | 6", "1 | ", "1 | 0", " | 1", "2"])
+            # colonnes de longueurs différentes : écartée
+            w.writerow(["2", "x", "21 | 22", "", "0 | 1", "", "", "2"])
+        rc, sortie = commun.lancer_py("nettoyage/importer_avis.py", self.fichier,
+                                      "--db", self.db, "--appliquer")
+        self.assertEqual(rc, 0, sortie)
+        conn = sqlite3.connect(self.db)
+        self.assertEqual({i: (f, s) for i, f, s in conn.execute(
+            "SELECT id, cas_flag_reel, cas_sma FROM sources ORDER BY id")},
+            {5: (1, None), 6: (0, 1)})
+        self.assertEqual(conn.execute(
+            "SELECT cas_flag_reel FROM pre_sources WHERE id = 20").fetchone(), (1,))
+        conn.close()
+        self.assertIn("ligne mal formée", sortie)
+        self.assertNotIn("TITRE DIFFÉRENT", sortie)
+
+
 if __name__ == "__main__":
     unittest.main()

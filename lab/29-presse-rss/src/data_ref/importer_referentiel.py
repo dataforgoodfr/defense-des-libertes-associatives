@@ -34,6 +34,7 @@ import sys
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from data_ref import referentiel as REF
@@ -86,8 +87,7 @@ def main():
             "Emplacements essayés : "
             + " ; ".join(os.path.abspath(c) for c in essais))
         sys.exit(1)
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     try:
         resultats = REF.importer(conn, args.repertoire, args.tables,
                                  args.mettre_a_jour)

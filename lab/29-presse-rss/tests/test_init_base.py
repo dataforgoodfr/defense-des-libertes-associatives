@@ -53,7 +53,7 @@ def retirer_commentaires_schema(chemin_db, tables):
 def ramener_avant_v17(chemin_db):
     """Ramène une base créée par init_base au schéma v16 : colonnes
     statut_detection (pre_sources, sources) et cas.statut à la place de
-    cas_possible et cas_avere, anciens index, version 17 retirée."""
+    cas_possible et cas_avere, anciens index, versions 17 et plus retirées."""
     retirer_commentaires_schema(chemin_db, ("pre_sources", "sources", "cas"))
     conn = sqlite3.connect(chemin_db)
     try:
@@ -72,7 +72,7 @@ def ramener_avant_v17(chemin_db):
             ALTER TABLE cas DROP COLUMN cas_avere;
             ALTER TABLE cas ADD COLUMN statut TEXT NOT NULL DEFAULT 'à valider'
                 CHECK (statut IN ('à valider','validé','rejeté'));
-            DELETE FROM schema_version WHERE version = 17;
+            DELETE FROM schema_version WHERE version >= 17;
             """)
         conn.commit()
     finally:
@@ -88,10 +88,10 @@ class TestInitBase(unittest.TestCase):
     def tearDown(self):
         self.dossier.cleanup()
 
-    def test_creation_neuve_schema_v17(self):
+    def test_creation_neuve_schema_v19(self):
         rc, sortie = commun.lancer_py("data_ref/init_base.py", "--db", self.db)
         self.assertEqual(rc, 0, sortie)
-        self.assertIn("schema_version = 17", sortie)
+        self.assertIn("schema_version = 19", sortie)
         conn = sqlite3.connect(self.db)
         try:
             tables = {t for (t,) in conn.execute(
@@ -104,7 +104,7 @@ class TestInitBase(unittest.TestCase):
                 self.assertIn(table, tables)
             v = conn.execute(
                 "SELECT MAX(version) FROM schema_version").fetchone()
-            self.assertEqual(v[0], 17)
+            self.assertEqual(v[0], 19)
             # v17 : décision et validation à la place des statuts
             for table in ("pre_sources", "sources"):
                 colonnes = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
@@ -365,7 +365,7 @@ class TestInitBase(unittest.TestCase):
         rc, sortie = commun.lancer_py("data_ref/maj_base.py",
                                       "--db", self.db)
         self.assertEqual(rc, 0, sortie)
-        self.assertIn("base au schema v17", sortie)
+        self.assertIn("base au schema v19", sortie)
         conn = sqlite3.connect(self.db)
         try:
             # grilles élargies : « (à préciser) » désormais accepté
@@ -445,7 +445,7 @@ class TestInitBase(unittest.TestCase):
         rc, sortie = commun.lancer_py("data_ref/maj_base.py",
                                       "--db", self.db)
         self.assertEqual(rc, 0, sortie)
-        self.assertIn("base au schema v17", sortie)
+        self.assertIn("base au schema v19", sortie)
 
     def test_maj_base_v15_vers_v16(self):
         """Base au schéma v15 (colonne a_rescaper) : renommée en
@@ -474,7 +474,7 @@ class TestInitBase(unittest.TestCase):
         conn.close()
         rc, sortie = commun.lancer_py("data_ref/maj_base.py", "--db", self.db)
         self.assertEqual(rc, 0, sortie)
-        self.assertIn("base au schema v17", sortie)
+        self.assertIn("base au schema v19", sortie)
         conn = sqlite3.connect(self.db)
         try:
             self.assertEqual(conn.execute(
@@ -527,7 +527,7 @@ class TestInitBase(unittest.TestCase):
         conn.close()
         rc, sortie = commun.lancer_py("data_ref/maj_base.py", "--db", self.db)
         self.assertEqual(rc, 0, sortie)
-        self.assertIn("base au schema v17", sortie)
+        self.assertIn("base au schema v19", sortie)
         self.assertIn("relancer scoring/nlp_scoring.py", sortie)
         conn = sqlite3.connect(self.db)
         try:
@@ -606,7 +606,7 @@ class TestInitBase(unittest.TestCase):
             conn.close()
         rc, sortie = commun.lancer_py("data_ref/maj_base.py", "--db", self.db)
         self.assertEqual(rc, 0, sortie)
-        self.assertIn("base au schema v17", sortie)
+        self.assertIn("base au schema v19", sortie)
         conn = sqlite3.connect(self.db)
         try:
             self.assertEqual(conn.execute(

@@ -42,6 +42,7 @@ import csv
 import os
 import sqlite3
 
+from commun import base as BASE
 from polling.scraping.blocages import PREFIXE_BLOCAGE_AUTO
 
 # Description des tables du référentiel, dans l'ordre d'import (les
@@ -101,8 +102,7 @@ class ErreurReferentiel(Exception):
 
 def verifier_tables(conn, noms):
     """Refuse une base où manque une table du référentiel demandé."""
-    presentes = {t for (t,) in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table'")}
+    presentes = BASE.tables(conn)
     manquantes = [TABLES[n]["table"] for n in noms
                   if TABLES[n]["table"] not in presentes]
     if manquantes:

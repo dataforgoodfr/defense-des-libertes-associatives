@@ -43,7 +43,6 @@ Usage :
 
 import argparse
 import os
-import sqlite3
 import sys
 import time
 from urllib.parse import urlsplit
@@ -54,10 +53,11 @@ from urllib.parse import urlsplit
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from commun import urls as URLS
-from polling import base as BASE
+from polling import base as POLLING_BASE
 from polling.flux import google_news as GOOGLE_NEWS
 
 VERSION = "v1.2"
@@ -79,15 +79,13 @@ def resoudre_chemin_base(chemin):
 def verifier_base(conn, chemin):
     """Refuse (sortie du programme) une base sans pre_sources ou sans
     les colonnes d'URL url_origine / url_norm."""
-    tables = {t for (t,) in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table'")}
+    tables = BASE.tables(conn)
     if "pre_sources" not in tables:
         log(f"[REFUS] {chemin} : pas de table pre_sources "
             f"(schéma trop ancien). Lancez d'abord : "
             f"uv run python src/data_ref/maj_base.py --db \"{chemin}\"")
         sys.exit(1)
-    colonnes = {r[1] for r in conn.execute(
-        "PRAGMA table_info(pre_sources)")}
+    colonnes = set(BASE.colonnes(conn, "pre_sources"))
     manquantes = {"url_origine", "url_norm"} - colonnes
     if manquantes:
         log(f"[REFUS] {chemin} : pre_sources."
@@ -101,7 +99,7 @@ def maj(conn, pid, url_finale, url_google):
     """Url_page = cible finale, url_norm = cible nettoyée,
     url_origine = lien google si vide, fournisseur = celui du domaine
     de la cible (créé au besoin)."""
-    media = BASE.media_pour_url(conn, url_finale, None)
+    media = POLLING_BASE.media_pour_url(conn, url_finale, None)
     conn.execute(
         "UPDATE pre_sources SET url_page = ?, url_norm = ?, "
         "url_origine = COALESCE(url_origine, ?), "
@@ -160,7 +158,7 @@ def rattacher_medias(conn, lignes):
     besoin). Retourne le nombre de lignes rattachées."""
     nb = 0
     for table, i, url in lignes:
-        media = BASE.media_pour_url(conn, url, None, creer=True)
+        media = POLLING_BASE.media_pour_url(conn, url, None, creer=True)
         if media:
             conn.execute(f"UPDATE {table} SET media_id = ? WHERE id = ?", (media, i))
             nb += 1
@@ -241,9 +239,7 @@ def ouvrir_base(chemin_demande):
     if os.path.abspath(chemin) != os.path.abspath(chemin_demande):
         log(f"[INFO] base résolue : {os.path.abspath(chemin)}")
 
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     verifier_base(conn, chemin)
     return conn, chemin
 

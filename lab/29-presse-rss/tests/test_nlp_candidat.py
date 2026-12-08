@@ -26,6 +26,8 @@ TEXTE_VICTIME = ("L'artiste Barbara Butch dénonce une censure : la "
                  "représentation musicale prévue est annulée, "
                  "détails à suivre.")
 # commune au MILIEU d'une séquence (n-grammes sur mots)
+# titre sans lieu : la commune vient du corps du texte
+TITRE_SANS_LIEU = "Le maire Jean Dupont annule le concert"
 TEXTE_GROIX = ("L'artiste interdit de scène vit sur l'île de "
                "Groix depuis 25 ans et dénonce une censure : la "
                "représentation musicale prévue est annulée.")
@@ -240,9 +242,9 @@ class TestNlpCandidat(unittest.TestCase):
                 "INSERT INTO pre_sources (flux_id, media_id, "
                 "titre, contenu_rss, url_page) "
                 "VALUES (1, 1, ?, ?, 'https://t.example/a4')",
-                (TITRE_RICHE, TEXTE_GROIX)).lastrowid
+                (TITRE_SANS_LIEU, TEXTE_GROIX)).lastrowid
             conn.commit()
-            self.assertTrue(self.decider(conn, pid, TITRE_RICHE, TEXTE_GROIX))
+            self.assertTrue(self.decider(conn, pid, TITRE_SANS_LIEU, TEXTE_GROIX))
             conn.commit()
             communes = conn.execute(
                 "SELECT c.nom FROM cas_communes cc "

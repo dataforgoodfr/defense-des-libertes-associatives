@@ -1,4 +1,4 @@
-# Schéma de la base « libertés culturelles » (v17)
+# Schéma de la base « libertés culturelles » (v19)
 
 Base SQLite `lab/data/libertes_culturelles.db`. Source de vérité : le DDL
 `SCHEMA` de `data_ref/init_base.py` (commenté colonne par colonne) ;
@@ -20,7 +20,9 @@ fournisseur_source ──< flux ──< pre_sources ──> sources
                                               │
                                              cas ──< cas_auteurs ──> orientations
                                               ├──< cas_communes ──> communes
-                                              └──< cas_champs_auto
+                                              ├──< cas_champs_auto
+                                              └──< cas_doublons >── cas
+                                                   (paires de cas)
 ```
 
 | Bloc | Tables | Rôle |
@@ -28,7 +30,7 @@ fournisseur_source ──< flux ──< pre_sources ──> sources
 | Référentiels | `schema_version`, `fournisseur_source`, `flux`, `communes`, `orientations` | version du schéma, médias, flux surveillés, communes INSEE, orientations politiques |
 | Collecte | `pre_sources`, `sources`, `journal_lectures`, `journal_scrapings` | articles vus dans les flux, pages scrapées, historique des accès réseau |
 | Détection | `scores`, `scores_criteres`, `executions`, `extractions_champs` | historique des scores, traitements, champs extraits |
-| Cas | `cas`, `cas_auteurs`, `cas_communes`, `cas_sources`, `cas_champs_auto` | cas d'entrave (grille), auteurs, communes, articles, valeurs proposées automatiquement |
+| Cas | `cas`, `cas_auteurs`, `cas_communes`, `cas_sources`, `cas_champs_auto`, `cas_doublons` | cas d'entrave (grille), auteurs, communes, articles, valeurs proposées automatiquement, paires de doublons probables |
 
 Conventions :
 - dates en texte `AAAA-MM-JJ HH:MM:SS` UTC (colonnes `*_utc`), `AAAA-MM-JJ`
@@ -64,8 +66,9 @@ un `flux_rss` reconnu à son URL).
   `frequence_publication_items_h`, `date_maj_stats_utc` ;
 - `a_retravailler`, `notes_probleme` : suivi manuel d'un flux à revoir.
 
-**communes** — `code_insee` (unique), `nom` (indexé) : référentiel INSEE
-(`data_ref/import_communes.py`).
+**communes** — `code_insee` (unique), `nom` (indexé), `population`
+(population municipale, vide si le fichier importé ne la donne pas ; sert à
+départager les homonymes) : référentiel INSEE (`data_ref/import_communes.py`).
 
 **orientations** — `nom`, `famille` : 17 orientations politiques en 6
 familles (`data_ref/orientations.py`).
@@ -144,6 +147,17 @@ dernier affinage.
 
 **cas_communes** — communes du cas (`commune_id`).
 
+**cas_doublons** (v19) — paires de cas qui décrivent sans doute le même
+événement : `cas_id_1` < `cas_id_2` (unique), `groupe`,
+`cas_principal_propose`, `score` (0-100), `indices` (lisible) et
+`indices_json`, `donnees_manquantes`, `methode`, `date_calcul_utc`,
+`au_seuil` (0 : plus au seuil au dernier calcul). Écrites par le rapport
+`doublons_probables`. Avis jamais modifiés par le rapport : `avis`
+(doublon / différent / incertain), `commentaire`, `date_avis_utc` (relecture
+humaine, NocoDB) ; `avis_auto`, `justification_auto`, `moteur_avis_auto`,
+`date_avis_auto_utc` (relecture automatique éventuelle, jamais une
+décision). Suppression d'un cas : ses paires sont supprimées.
+
 **cas_sources** — articles du cas : `url` (URL de référence), `media_id`,
 `pre_source_id`, `source_id` (vidés si l'article ou la page est supprimé ;
 le cas et l'URL restent).
@@ -177,6 +191,38 @@ cas_sources, journaux).
 | v15 | ménage : ancien score v1 retiré (table `extractions`, colonnes `cas_candidat`), `url_proxy` fusionné dans `url_origine`, colonnes jamais utilisées retirées, liens ON DELETE SET NULL, 4 index |
 | v16 | `sources.a_rescaper` renommée `a_rescraper` (faute de frappe), avec son index |
 | v17 | seuil unique : `statut_detection` remplacée par `cas_possible` (pre_sources, sources), `cas.statut` par `cas_avere`, index adaptés |
+| v18 | `communes.population` (départage des homonymes) |
+| v19 | table `cas_doublons` (paires de doublons probables, avis humain et automatique) |
 
 Détail de chaque migration : en-tête de `data_ref/maj_base.py`. Analyse
 des champs et pistes de rétention : `docs/analyse-modele-donnees.md`.
+
+## 6. Volumétrie et exploitation
+
+Estimation (07/12/2026, à confirmer par la mesure de `docs/revue-sqlite.md`
+§ 4.3) : sans purge, la base grossit de l'ordre de 250 à 300 Mo par mois
+(3 Go par an), dont plus de 80 % d'historique : `scores_criteres`
+(~1,5 million de lignes par mois), `journal_lectures` (~300 000),
+`scores` (~100 000, chaque rescorage complet ajoute une ligne par
+article). Données utiles : ~12 000 pre_sources, ~1 200 sources et
+quelques dizaines à centaines de cas par mois.
+
+Règles d'exploitation (accès : `commun/base.py`, `specs.md` § 4 ter) :
+- mode WAL (posé par les scripts, enregistré dans le fichier) : les
+  lecteurs (NocoDB, DBeaver, rapports) ne bloquent pas l'écrivain ;
+  fichiers `-wal` et `-shm` à côté de la base, à ne pas supprimer ;
+- un seul écrivain à la fois : un rescorage pendant un passage du
+  poller attend son tour (30 s, puis reprises) ; un seul poller par
+  base (verrou `…db.verrou-poller`) ; migration refusée si le poller
+  tourne ;
+- fichier sur disque local (jamais un dossier réseau ou synchronisé) ;
+- DBeaver de préférence en validation automatique ;
+- sauvegarde : copie quotidienne par le poller (`data_ref/sauvegarder_base.py`,
+  `sauvegardes/` à côté de la base, 7 jours + 4 semaines), copie
+  automatique avant une migration ; à faire avant un nettoyage :
+  `uv run python src/data_ref/sauvegarder_base.py` ;
+- purge de l'historique : à mettre en place avant la mise en
+  exploitation (`progress.md`, à faire).
+
+Revue complète (accès simultanés, sécurité, données personnelles, angles
+morts et solutions) : `docs/revue-sqlite.md`.

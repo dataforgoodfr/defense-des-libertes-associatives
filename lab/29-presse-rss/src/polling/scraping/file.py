@@ -9,8 +9,12 @@ import os
 import re
 import sys
 import time
+import urllib.parse
+from datetime import timedelta
 
+from commun import base as BASE
 from commun import journal as JOURNAL
+from commun.dates import date_sql, maintenant
 from ingestion.sources import lier_sources_existantes
 from polling.flux.google_news import est_lien_google
 from polling.flux.liens_google import preparer_liens_google
@@ -202,9 +206,9 @@ def rescrapes_enrichissement(conn, etat):
         "JOIN fournisseur_source m ON m.id = s.media_id "
         "WHERE s.url_canonique IS NULL AND s.disparu_utc IS NULL "
         "AND NOT EXISTS (SELECT 1 FROM journal_scrapings js "
-        "  WHERE js.url = s.url AND js.date_tentative_utc >= "
-        "  datetime('now', '-7 days')) "
-        "ORDER BY s.date_scraping_utc").fetchall()
+        "  WHERE js.url = s.url AND js.date_tentative_utc >= ?) "
+        "ORDER BY s.date_scraping_utc",
+        (date_sql(maintenant() - timedelta(days=7)),)).fetchall()
     if not cibles:
         return 0, 0
     # roulement inter-médias : on prend 1 source par média à chaque
@@ -221,12 +225,16 @@ def rescrapes_enrichissement(conn, etat):
             ok = sources.scraper_vers_source(conn, url_s, media_id=media_id,
                                      media_nom=nom, etat=etat)
         except Exception as exc:  # noqa: BLE001 (erreur d'une page isolée, le scraping continue)
+            if BASE.est_verrou(exc):
+                conn.rollback()   # base occupée : page reprise au passage suivant
             log(f"    [ERREUR ENRICHISSEMENT] {nom} : "
                 f"{type(exc).__name__}: {exc}", file=sys.stderr)
             ok = False
+        # chaque page validée, réussie ou non : pas de transaction
+        # ouverte pendant l'accès réseau et la pause de la page suivante
+        BASE.valider(conn)
         if ok:
             nb_ok += 1
-            conn.commit()
         else:
             nb_err += 1
     return nb_ok, nb_err
@@ -373,12 +381,16 @@ def rattraper_scraping(conn, etat, limite=None, media_filtre=None,
                 conn, url_page, media_id=media_id, media_nom=nom,
                 provenance="polling", etat=etat, pre_source_id=_p_id)
         except Exception as exc:  # noqa: BLE001 (erreur d'une page isolée, le scraping continue)
+            if BASE.est_verrou(exc):
+                conn.rollback()   # base occupée : page reprise au passage suivant
             log(f"    [ERREUR SCRAPING INATTENDUE] {nom} : "
                 f"{type(exc).__name__}: {exc}", file=sys.stderr)
             ok = False
+        # chaque page validée, réussie ou non : pas de transaction
+        # ouverte pendant l'accès réseau et la pause de la page suivante
+        BASE.valider(conn)
         if ok:
             nb_ok += 1
-            conn.commit()
         else:
             nb_err += 1
     suivi.terminer(f"{nb_ok} réussie(s), {nb_err} échec(s)")
@@ -401,10 +413,36 @@ def rattraper_scraping(conn, etat, limite=None, media_filtre=None,
     return nb_ok, nb_err
 
 
+def site_de(url):
+    """Site d'une URL (domaine sans « www. ») : clé de l'alternance."""
+    return urllib.parse.urlsplit(url).netloc.lower().removeprefix("www.")
+
+
+def repartir_par_site(urls):
+    """URLs réparties par tours : à chaque tour, une page de chaque site
+    qui en a encore, les sites les plus chargés en premier ; l'ordre du
+    fichier est gardé à l'intérieur d'un site. Entre deux pages d'un
+    même site passent les pages des autres sites (au lieu d'attendre
+    l'écart minimal entre deux pages d'un site) ; seul le site le plus
+    chargé peut finir seul."""
+    par_site = {}
+    for url in urls:
+        par_site.setdefault(site_de(url), []).append(url)
+    files = sorted(par_site.values(), key=len, reverse=True)
+    return [f[tour] for tour in range(len(files[0]) if files else 0)
+            for f in files if tour < len(f)]
+
+
 def scraper_urls_directes(conn, urls, media=None, etat=None):
-    """Scrape des URLs saisies (--urls, touche « u ») directement en
-    sources (provenance 'urls_manuels')."""
+    """Scrape des URLs saisies (--urls, --urls-fichier, touche « u »)
+    directement en sources (provenance 'urls_manuels' pour une page
+    nouvelle ; une source existante garde la sienne). URL en double
+    retirées ; file répartie par SITE (repartir_par_site) : un fichier
+    trié par id enchaînerait les pages d'un même site, chacune attendant
+    l'écart minimal entre deux pages d'un site (delai_min_meme_site_s,
+    20 s)."""
     nb_ok = nb_err = 0
+    propres = []
     for url in urls:
         url = (url or "").strip()
         if not url:
@@ -412,6 +450,16 @@ def scraper_urls_directes(conn, urls, media=None, etat=None):
         if not re.match(r"^https?://", url, re.I) \
                 and not os.path.exists(url):
             url = "https://" + url
+        if url not in propres:
+            propres.append(url)
+    file = repartir_par_site(propres)
+    total = len(file)
+    if total > 1:
+        log(f"  [URLS] {total} page(s) sur {len(set(map(site_de, file)))} "
+            "site(s), une page par site à tour de rôle")
+    for rang, url in enumerate(file, 1):
+        if total > 1:
+            log(f"  [URL {rang}/{total}] {url[:100]}")
         try:
             media_nom = (media or "").strip() or None
             ok = sources.scraper_vers_source(conn, url, media_id=None,
@@ -419,12 +467,16 @@ def scraper_urls_directes(conn, urls, media=None, etat=None):
                                      provenance="urls_manuels",
                                      etat=etat)
         except Exception as exc:  # noqa: BLE001 (erreur d'une page isolée, le scraping continue)
+            if BASE.est_verrou(exc):
+                conn.rollback()   # base occupée : page reprise au passage suivant
             log(f"  [ERREUR URL] {url[:80]} : {type(exc).__name__}: "
                 f"{exc}", file=sys.stderr)
             ok = False
+        # chaque page validée, réussie ou non : pas de transaction
+        # ouverte pendant l'accès réseau et la pause de la page suivante
+        BASE.valider(conn)
         if ok:
             nb_ok += 1
-            conn.commit()
         else:
             nb_err += 1
     log(f"-> {nb_ok} page(s) scrapée(s), {nb_err} en erreur")

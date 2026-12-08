@@ -29,9 +29,11 @@ from polling.outils import (
     texte_propre,
 )
 from polling.parametres import CONFIG
+from polling.scraping.contenu import paragraphes_article
 
 # Zone de contenu principal : un petit réglage par média ; les
-# médias absents utilisent le repli générique <article> puis page.
+# médias absents utilisent les conteneurs courants (_CONTENEURS_COURANTS),
+# puis le premier <article> qui n'est pas un bloc annexe, puis la page.
 _CONTENEURS = {
     "Le Monde": r'<div[^>]*class="[^"]*article__content',
     "Télérama": r'(articlebody|class="[^"]*article--content|<article\b)',
@@ -40,6 +42,13 @@ _CONTENEURS = {
     "France Info": r'<article\b',
     "Le HuffPost": r'class="[^"]*article-content',
 }
+# Conteneurs courants du corps d'un article (WordPress, Elementor,
+# schema.org) : essayés pour tout média, après le réglage du média.
+# Place Gre'net (Elementor) : le premier <article> de la page est un
+# commentaire, le corps est dans « elementor-widget-theme-post-content ».
+_CONTENEURS_COURANTS = re.compile(
+    r'(?:class="[^"]*\b(?:elementor-widget-theme-post-content|entry-content|'
+    r'post-content|article-body|article__body)\b|itemprop="articleBody")', re.I)
 
 _MARQUEURS_PAYWALL = [
     "il vous reste", "réservé aux abonnés", "cet article est réservé",
@@ -54,7 +63,40 @@ _JUNK = re.compile(
     r"lisez également|nos articles sur)",
     re.I)
 
-_P_RE = re.compile(r"<p[^>]*>(.*?)</p>", re.S | re.I)
+# _JUNK ne vaut que pour un paragraphe court (renvoi, crédit, bouton) :
+# un paragraphe d'article qui cite l'AFP ou dit « partager » est gardé
+LONGUEUR_JUNK = 200
+
+# Paragraphes qui ne sont pas l'article, restés dans sa zone (constatés
+# au scraping du 08/12/2026) : renvoi « À LIRE - Titre » (ActuaLitté),
+# date seule « Publié le vendredi 17 juillet 2026 à 14h57 » (Ici).
+_RENVOI = re.compile(r"^\s*(?:à lire|lire aussi|voir aussi)\s*[-–:]", re.I)
+_DATE_SEULE = re.compile(r"^\s*(?:publié|mis à jour)\s+le\b", re.I)
+
+# Fin de l'article : à ce paragraphe commencent les articles voisins ou
+# les commentaires, rien n'est gardé après (franceinfo : « Vous pouvez
+# désormais privilégier l'affichage des articles de franceinfo… » puis
+# les titres d'autres articles ; Ici : « Autour de chez vous » ; La
+# Dépêche : « Envie de donner votre avis ? (7 commentaires) »).
+_FIN_ARTICLE = re.compile(
+    r"^\s*(?:vous pouvez désormais privilégier l'affichage|"
+    r"envie de donner votre avis|autour de chez vous|\d+ commentaires?\b|"
+    r"sur le même sujet|dans la même rubrique|les plus lus|top articles|"
+    r"plus d'articles|à lire également)", re.I)
+
+# Morceaux à retirer DANS un paragraphe gardé (La Dépêche : lien interne
+# et bouton de partage inclus dans le paragraphe).
+_MORCEAUX = re.compile(
+    r"Lien interne vers l['’]article n°\s*\d+"
+    r"|(?<=[.!?»\"]) Fb(?= [A-ZÀ-Ý])")
+
+# signature ou encadré de l'auteur resté dans un paragraphe :
+# « Écrit par … », « Par Prénom Nom », « Contact : … », bio commençant
+# par « Journaliste », adresse électronique
+_SIGNATURE = re.compile(
+    r"^\s*(?:écrit par\b|par\s+[A-ZÉÈ][\w'’-]+\s+[A-ZÉÈ][\w'’-]+\s*$|"
+    r"contact\s*:|journaliste\b|propos recueillis par\b)"
+    r"|[\w.+-]+@[\w-]+\.[\w.]+", re.I)
 
 _META_RE = re.compile(r"<meta\b([^>]*)>", re.I)
 _ATTR_RE = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
@@ -185,8 +227,12 @@ def extraire_corps_jsonld(html_page):
 
 
 def extraire_contenu_page(html_txt, media):
-    """Paragraphes de l'article : complet si
-    accessible, tronqué au paywall."""
+    """Paragraphes de l'article : complet si accessible, tronqué au
+    paywall. Seule la zone de l'article est lue (conteneur propre au
+    média, sinon <article>, jusqu'à sa balise fermante), sans les blocs
+    annexes (auteur, articles liés, partage, pied de page : voir
+    polling/scraping/contenu.py) ; les paragraphes courts, de
+    renvoi (« lire aussi »), de signature ou de contact sont écartés."""
     motif = _CONTENEURS.get(media_normalise(media))
     debut = None
     if motif:
@@ -194,18 +240,54 @@ def extraire_contenu_page(html_txt, media):
         if m:
             debut = m.start()
     if debut is None:
-        m = re.search(r"<article\b", html_txt, re.I)
-        debut = m.start() if m else 0
-    zone = html_txt[debut:]
-    paragraphes, coupe = [], False
-    for p in _P_RE.findall(zone):
-        t = texte_propre(p)
+        m = _CONTENEURS_COURANTS.search(html_txt)
+        if m:
+            debut = m.start()
+    if debut is None:
+        # premier <article> qui n'est pas un bloc annexe (commentaire,
+        # carte d'un autre article)
+        debut = next((m.start() for m in re.finditer(r"<article\b[^>]*>", html_txt, re.I)
+                      if not re.search(r'class="[^"]*\b(?:comment|related|teaser|card)',
+                                       m.group(0), re.I)), 0)
+    # la lecture commence à la balise ouvrante qui contient le motif
+    # (motif repéré dans un attribut : « entry-content »)
+    if debut and html_txt[debut] != "<":
+        debut = html_txt.rfind("<", 0, debut)
+    texte, coupe = _filtrer_paragraphes(paragraphes_article(html_txt[debut:]))
+    if debut and len(texte) < CONTENU_MINIMAL:
+        # zone trop courte (le premier <article> de la page n'était
+        # qu'une carte, par exemple) : toute la page, blocs annexes
+        # toujours ignorés
+        texte_page, coupe_page = _filtrer_paragraphes(paragraphes_article(html_txt))
+        if len(texte_page) > len(texte):
+            texte, coupe = texte_page, coupe_page
+    return texte, coupe
+
+
+# en dessous, la zone de l'article est jugée mal repérée
+CONTENU_MINIMAL = 300
+
+
+def _filtrer_paragraphes(paragraphes):
+    """(texte, coupé au paywall ?) : paragraphes gardés, hors
+    paragraphes courts, de renvoi, de date seule, de signature et de
+    paywall ; lecture arrêtée au premier paragraphe de fin d'article
+    (_FIN_ARTICLE : articles voisins, commentaires)."""
+    gardes, coupe = [], False
+    for p in paragraphes:
+        t = _MORCEAUX.sub("", texte_propre(p)).strip()
+        if _FIN_ARTICLE.search(t):
+            break
         if any(k in t.lower() for k in _MARQUEURS_PAYWALL):
             coupe = True
             continue
-        if len(t) >= 40 and not _JUNK.search(t):
-            paragraphes.append(t)
-    return " ".join(paragraphes), coupe
+        if (len(t) < 40 or _RENVOI.search(t) or _SIGNATURE.search(t)
+                or ("©" in t and len(t) < 150)          # légende de photo
+                or (_DATE_SEULE.search(t) and len(t) < 120)
+                or (_JUNK.search(t) and len(t) < LONGUEUR_JUNK)):
+            continue
+        gardes.append(t)
+    return " ".join(gardes), coupe
 
 
 def statut_contenu_page(html_txt, contenu, coupe):

@@ -20,7 +20,6 @@ output/referentiel/ (fichiers existants remplacés).
 
 import argparse
 import os
-import sqlite3
 import sys
 
 # Lancement comme fichier (uv run python src/data_ref/exporter_referentiel.py) :
@@ -29,6 +28,7 @@ import sys
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from data_ref import referentiel as REF
@@ -74,7 +74,7 @@ def main():
         log("[REFUS] base introuvable. Emplacements essayés : "
             + " ; ".join(os.path.abspath(c) for c in essais))
         sys.exit(1)
-    conn = sqlite3.connect(chemin, timeout=30)
+    conn = BASE.connecter(chemin)
     try:
         comptes = REF.exporter(conn, args.repertoire, args.tables)
     except REF.ErreurReferentiel as e:

@@ -1,7 +1,17 @@
-# Libertés culturelles — détection des entraves à la création
+# 29 — Libertés culturelles — détection des entraves à la création dans la presse (RSS, sitemaps, Google actualités)
 
 Prototype de recherche automatique de cas d'entrave à la liberté de
 création et de diffusion culturelle dans la presse.
+
+## Question
+
+Peut-on repérer automatiquement, dans la presse française en ligne,
+les cas d'entrave à la création et à la diffusion culturelle
+(déprogrammation, censure, annulation, pression d'élus ou de
+groupes…), avec une précision et un rappel suffisants pour proposer
+des cas à valider par les utilisateurs métier, et remplir la grille
+du cas (type d'entrave, motif, conséquence, secteur, auteurs,
+communes…) ?
 
 L'outil lit en continu des flux d'articles (RSS, sitemaps, Google
 actualités), note chaque article, récupère la page des articles
@@ -9,47 +19,143 @@ prometteurs, puis prépare des **cas** structurés selon la grille du
 projet (type d'entrave, motif, conséquence, secteur, auteurs, communes…).
 Les cas sont ensuite validés par des personnes (à terme dans NocoDB).
 
-Tout le traitement se fait par règles et lexiques (expressions
-régulières, régression logistique pour le score) : pas de service
-externe, pas de dépendance hors bibliothèque standard en
+Méthodes classiques uniquement : règles et lexiques (expressions
+régulières), régression logistique pour le score ; aucun service
+externe, aucun LLM, aucune dépendance hors bibliothèque standard en
 fonctionnement.
 
-## Démarrage
+## Comment lancer
 
 Prérequis : Python 3.12 ou plus, [uv](https://docs.astral.sh/uv/).
+Toutes les commandes se lancent depuis ce dossier (`lab/29-presse-rss/`) ;
+uv retrouve le projet de la racine du dépôt.
 
 ```
-uv sync                                   # environnement
-uv run python data_ref/init_base.py       # base neuve (data/libertes_culturelles.db)
-uv run python fournisseurs/ajouter_fournisseur.py --help   # déclarer les médias et leurs flux
-uv run python data_ref/import_communes.py --csv communes.csv  # référentiel INSEE
-uv run python polling/poller.py --once     # un passage : lecture des flux, scoring, scraping
-uv run python polling/poller.py            # en continu
+cd lab/29-presse-rss
+uv run python src/data_ref/init_base.py                 # base neuve (lab/data/libertes_culturelles.db)
+uv run python src/fournisseurs/ajouter_fournisseur.py --help   # déclarer les médias et leurs flux
+uv run python src/data_ref/import_communes.py --csv v_commune_2026.csv  # référentiel INSEE (voir ci-dessous)
+uv run python src/polling/poller.py --once              # un passage : flux, scoring, scraping
+uv run python src/polling/poller.py                     # en continu
+uv run python src/polling/poller.py --google            # recherches Google actualités tout de suite
+uv run python src/rapports/rapports_validation.py --rapport bilan   # bilan de la détection
+uv run python -m unittest discover -s tests -t .        # tests
+```
+
+Référentiel des communes : télécharger la « Liste des communes » du
+Code officiel géographique de l'INSEE (fichier `v_commune_2026.csv`,
+page « Code officiel géographique au 1er janvier 2026 -
+Téléchargement des fichiers » de insee.fr), puis l'importer comme
+ci-dessus ; relançable sans doublon. Seules les communes et les
+arrondissements de Paris, Lyon et Marseille sont gardés, avec leur
+nom usuel (« La Rochelle »). La « Liste des communes de France » de
+data.gouv.fr s'importe de la même façon et apporte la population, qui
+départage les homonymes (Castres du Tarn plutôt que de l'Aisne) quand
+le texte ne le fait pas. Ensuite, pour relier les communes aux
+cas existants sans rescorer :
+`uv run python src/scoring/nlp_scoring.py --extraction-seule`.
+
+Réentraîner le score (seule étape qui demande numpy et scipy, sans
+les déclarer dans le projet) :
+
+```
+uv run --with numpy --with scipy python src/scoring/entrainer_score.py
 ```
 
 Repartir d'une base vide avec les médias, flux, orientations et communes
 d'une base existante :
 
 ```
-uv run python data_ref/exporter_referentiel.py   # CSV dans output/referentiel/
-uv run python data_ref/init_base.py --db output/nouvelle.db
-uv run python data_ref/importer_referentiel.py --db output/nouvelle.db
+uv run python src/data_ref/exporter_referentiel.py   # CSV dans output/referentiel/
+uv run python src/data_ref/init_base.py --db output/nouvelle.db
+uv run python src/data_ref/importer_referentiel.py --db output/nouvelle.db
 ```
 
-Base existante d'une version précédente : `uv run python data_ref/maj_base.py`
+Base existante d'une version précédente : `uv run python src/data_ref/maj_base.py`
 (ajoute ce qui manque, sans perte de données utiles ; `--reperage` pour
 simuler ; `--compacter` pour rendre au disque la place libérée).
-Le poller refuse une base qui n'est pas au dernier schéma (v16) :
+Le poller refuse une base antérieure au schéma v17 (dernier schéma : v19) :
 lancer `maj_base.py` après chaque `git pull` qui fait évoluer le
-schéma. Faire une copie de la base avant (le passage en v15 supprime
-l'ancien score v1 et reconstruit cinq tables ; la v16 renomme la
-colonne `sources.a_rescaper` en `a_rescraper` : à reporter dans les
-vues NocoDB ou requêtes DBeaver qui la citent).
+schéma, poller arrêté (refus sinon) ; la base est copiée avant la
+migration (`sauvegardes/`, copie « _avant-vN »).
 
-Les scripts des dossiers se lancent au choix comme fichier
-(`uv run python data_ref/maj_base.py`) ou comme module depuis la
-racine du dépôt (`uv run python -m data_ref.maj_base`) ; le résultat
-est le même.
+**Accès simultanés et sauvegarde** : tous les scripts ouvrent la base
+par `src/commun/base.py`, qui la passe en mode WAL : NocoDB, DBeaver
+et les rapports peuvent lire pendant que le poller écrit. Deux fichiers
+accompagnent la base (`libertes_culturelles.db-wal`, `-shm`) : ne pas
+les supprimer. La base doit rester sur un disque local (jamais un
+dossier réseau ou synchronisé type OneDrive). Un seul écrivain à la
+fois : un rescorage pendant que le poller tourne attend son tour. Un
+seul poller par base (fichier `libertes_culturelles.db.verrou-poller`).
+Le poller copie la base une fois par jour dans `lab/data/sauvegardes/`
+(après un passage, si la dernière copie a plus de 24 h ; 7 jours gardés
+par défaut, `retention_max_jours` ; section `[sauvegarde]` de
+`config/poller.toml`, un autre disque y est conseillé) et signale les
+liens cassés (clés étrangères) dans son journal ; copie à la
+main : `uv run python src/data_ref/sauvegarder_base.py`. Pour
+restaurer : poller arrêté, remplacer la base par une copie et
+supprimer les fichiers `-wal` et `-shm`. Revue complète :
+`docs/revue-sqlite.md`.
+
+**Données** : rien n'entre dans le dépôt (public). La base est à la
+racine du Lab, `lab/data/libertes_culturelles.db`, commune à tous les
+travaux (ils alimentent les mêmes tables) ; les rapports de ce travail
+sont dans `output/` et ses journaux dans `monitoring/` (ce dossier).
+Trois dossiers non versionnés. L'emplacement de la base est défini à un seul endroit,
+`src/commun/chemins.py` (constante `BASE_DEFAUT`, option `--db`
+déclarée par `ajouter_option_db`) ; chaque script accepte `--db` pour
+une autre base. Une base restée à un ancien emplacement
+(`lab/29-presse-rss/data/`, `data/` à la racine du dépôt, `output/`)
+est encore trouvée, avec un avertissement. Pour la déplacer, poller
+arrêté, depuis ce dossier :
+
+```
+mkdir ..\data & move data\libertes_culturelles.db* ..\data\     (Windows)
+mkdir -p ../data && mv data/libertes_culturelles.db* ../data/      (Linux, macOS)
+```
+
+Penser à mettre à jour le chemin de la base dans DBeaver et NocoDB.
+
+## Résultats
+
+Chiffres agrégés, base de travail locale (novembre-décembre 2026) :
+
+- **Score de détection** (modèle n°4, 02/12/2026, régression logistique
+  sur 52 critères : mots du lexique, titre, cooccurrences) : AUC 0,95 sur les titres et résumés des
+  flux (780 articles étiquetés, dont 146 cas), 0,82 sur les pages.
+- **Avec les anciens seuils** (cas créé au-dessus de 80, tranche « à
+  revoir » en dessous) : précision 91 %, rappel 41 % sur la revue des
+  cas du 18 au 29/11 (257 vrais cas).
+- **Seuil unique retenu (60 sur le résumé, 50 sur la page)** : rappel
+  estimé à environ 74 % sur la même période ; précision à mesurer
+  sur les premières semaines de validation. Détail, gains et pertes :
+  `docs/seuils-detection.md`.
+- **Grille du cas** : remplie par extraction à base de règles (type
+  d'entrave, motif, conséquence, secteur, auteurs, communes) ; les
+  champs non trouvés restent « (à préciser) ».
+
+## Limites
+
+- **Précision au seuil retenu non mesurée** : davantage de faux cas
+  sont proposés qu'avec l'ancien seuil haut ; les vrais cas sous le
+  seuil sont écartés sans relecture (contrôle par échantillon : rapport
+  `priorites`).
+- **Couverture** : dépend des médias déclarés et de leurs flux ;
+  certains médias bloquent la lecture des pages ou sont payants (le
+  résumé du flux reste alors la seule source). La presse étrangère est
+  écartée d'office.
+- **Scraping** : petits volumes, pause entre deux pages d'un même site,
+  et un média qui bloque n'est pas forcé (essai une fois par jour) :
+  la légalité du scraping n'est pas encore tranchée.
+- **Google actualités** : liens de redirection à résoudre, résultats
+  peu renouvelés (lecture toutes les 4 h) ; voir
+  `docs/pistes-google-news-et-medias.md`.
+- **Extraction par règles** : homonymes de communes, auteurs ou motifs
+  implicites mal reconnus ; les cas restent à compléter à la main.
+- **Pas d'envoi automatique** : les cas possibles sont proposés à la
+  validation des utilisateurs métier, qui décident de leur saisie.
+
+# Référence
 
 ## Fonctionnement
 
@@ -108,8 +214,11 @@ cas (cas_avere : vide = à valider dans NocoDB, 1 = avéré, 0 = pas un cas)
    du cas avec une confiance (haute, moyenne, faible) ; seules les
    valeurs sûres sont reportées, les autres restent « (à préciser) ».
 5. **Cas** : un seul cas par article ; la page complète celui créé à
-   partir du résumé. Une correction faite à la main n'est jamais
-   écrasée.
+   partir du résumé ; si plusieurs entrées du même article (flux,
+   recherche Google) ont créé chacune un cas, ils sont fusionnés (sauf
+   si plusieurs ont été validés ou corrigés à la main : à trancher dans
+   le rapport des doublons). Une correction faite à la main n'est
+   jamais écrasée.
 
 L'ancien score v1 (barème sur 500) est retiré depuis le schéma v15 ;
 les anciens scripts (collecte en CSV, score v1) ne sont plus dans le
@@ -240,7 +349,7 @@ dans `blocage_anti_bot` (ne commençant pas par « auto ») n'est jamais
 modifiée par le poller ; pour relancer tout de suite un média bloqué,
 vider sa valeur « auto : … ».
 
-## Organisation du dépôt
+## Organisation du dossier
 
 Fréquence d'utilisation :
 **[courant]** lancé régulièrement ;
@@ -252,44 +361,10 @@ risque) ;
 **[à modifier]** réglages et lexiques, modifiables sans toucher au code.
 
 ```
-lib-culturelles/
-├── polling/                                    polling et scraping (une fonctionnalité comme les autres)
-│   ├── poller.py                  [courant]    point d'entrée : flux RSS, sitemaps, Google actualités, puis
-│   │                                           scraping ; en boucle, --once, --google, --urls, --check…
-│   ├── boucle.py, passage.py                   boucle, menu clavier, rattrapage ; un passage (flux puis scraping)
-│   ├── base.py, journaux.py                    ouverture de la base, état du poller ; journaux CSV et tables
-│   ├── verification.py                         --check et --couverture
-│   ├── parametres.py, outils.py                réglages (config/poller.toml) ; HTTP, traces, texte
-│   ├── reseau.py, clavier.py                   surveillance de la connexion ; touches du menu
-│   ├── flux/                                   lecture des flux
-│   │   ├── lecture.py, google_news.py          RSS / sitemaps / Google ; liens news.google.com
-│   │   ├── liens_google.py                     liens Google avant scraping (résolution, doublons)
-│   │   ├── presse_etrangere.py, frequences.py  presse étrangère ignorée ; fréquence par type de flux
-│   │   └── integration.py                      articles lus -> entrée commune des pre_sources
-│   └── scraping/                               lecture des pages des articles
-│       ├── file.py, scraper.py                 choix des pages à scraper ; une page -> entrée commune des sources
-│       ├── pages.py                            téléchargement et extraction du contenu d'une page
-│       └── blocages.py                         médias qui bloquent le scraping
-├── ingestion/                     [module]     entrées COMMUNES à tous les parsers (poller et futurs) :
-│   ├── pre_sources.py                          ajouter_pre_source : dédoublonnage, média, insertion, score
-│   ├── sources.py                              enregistrer_source : garde-fou qualité, liaison, score
-│   ├── medias.py                               média d'une URL (domaine, création, nom)
-│   └── detection.py                            score de détection isolé, traces [CAS POSSIBLE]…
-├── scoring/                                    détection des cas
-│   ├── nlp_scoring.py             [au besoin]  rescorer toute la base (nouveau modèle, lexique, règles),
-│   │                                           --extraction-seule ; aussi appelé par le poller à chaque article
-│   ├── entrainer_score.py         [au besoin]  réentraîner le score v2 à partir des validations humaines
-│   ├── modele_score_v2.json       [données]    modèle en service : poids, seuils, historique des versions
-│   ├── score_detection.py         [module]     score v2 (0-100) : critères, décision, statut
-│   ├── perimetre.py               [module]     écarte les articles en langue étrangère et les cas à l'étranger
-│   ├── extraction_grille.py       [module]     remplit les champs du cas (type, motif, commune, auteurs…)
-│   └── victimes.py                [module]     victimes de l'entrave (structure ciblée du brouillon)
-├── rapports/
-│   ├── rapports_validation.py     [courant]    bilan, revue_cas, priorites, comparaison_scores, scoring_details,
-│                                               erreurs_media, etat_medias, export_cas, comparaison_extractions,
-│                                               corrections_manuelles
-│   └── priorites_validation.sql   [courant]    requête des articles à valider en priorité (rapport
-│                                               priorites, ou DBeaver)
+lab/data/                                       la base SQLite, commune aux travaux du Lab, non versionnée
+lab/29-presse-rss/
+├── README.md                                   question, comment lancer, résultats, limites ; référence
+├── ruff.toml, .gitignore                       règles Ruff durcies ; exclusions propres au dossier
 ├── config/                                     [à modifier] (voir « Configuration »)
 │   ├── poller.toml                             réglages du poller (réseau, scraping, Google actualités)
 │   ├── parametres.toml                         mode de travail, confiances d'extraction, périmètre
@@ -297,52 +372,97 @@ lib-culturelles/
 │   ├── lexiques_extraction.toml                valeurs des champs du cas, partis, personnes, festivals,
 │   │                                           pays, villes étrangères
 │   └── lexique_perimetre.toml                  pays, médias étrangers et repères français du périmètre
-├── data/                                       la base SQLite (non versionné, voir « Démarrage »)
-├── data_ref/                                   base de données et référentiels
-│   ├── init_base.py               [une fois]   créer une base vide au dernier schéma
-│   ├── maj_base.py                [au besoin]  migrer la base au dernier schéma (après un pull qui le change)
-│   ├── import_communes.py         [une fois]   importer le référentiel INSEE des communes (relançable :
-│   │                                           met à jour sans doublon)
-│   ├── exporter_referentiel.py    [au besoin]  exporter fournisseurs, flux, orientations, communes en CSV
-│   ├── importer_referentiel.py    [au besoin]  recharger ces CSV dans une base (vide ou non, sans écraser)
-│   ├── referentiel.py             [module]     tables et colonnes exportées, règles d'import
-│   └── orientations.py            [module]     référentiel des orientations politiques
-├── fournisseurs/                               sources à surveiller
-│   ├── ajouter_fournisseur.py     [au besoin]  déclarer un média et ses flux
-│   └── config_google_news.py      [au besoin]  ajouter des recherches Google actualités
-├── diagnostic/
-│   └── tester_acces_media.py      [au besoin]  tester l'accès à un média (RSS, sitemap, page, Google)
-│                                               avant de l'ajouter
-├── nettoyage/                                  remise à niveau de données anciennes
-│   ├── normaliser_urls.py         [au besoin]  recalculer les URL nettoyées (à relancer si les règles
-│   │                                           d'URL de commun/urls.py changent)
-│   ├── corriger_presources_google.py [au besoin] liens Google : supprimer les pages « Google
-│   │                                           Actualités » scrapées à tort, remplacer les liens par l'URL de
-│   │                                           l'article, ranger les articles sous le média de leur domaine
-│   │                                           (relancer tant que des liens restent non résolus)
-│   ├── normaliser_dates.py        [une fois]   uniformiser les formats de date
-│   ├── importer_avis.py           [au besoin]  reporter dans cas_flag_reel les avis d'un fichier de
-│   │                                           relecture du rapport priorites
-│   ├── recuperer_urls_non_articles.py [une fois] retrouver les articles derrière des URL d'images…
-│   └── purger_urls_non_articles.py [une fois]  …puis supprimer celles qui restent (dans cet ordre)
-├── cas/
-│   └── cas_entrave.py             [module]     grille des cas : valeurs autorisées, contrôle, export
-├── commun/                                     outils partagés
+├── src/                                        le code (racine des imports : from commun import …)
+│   ├── polling/                                polling et scraping (une fonctionnalité comme les autres)
+│   │   ├── poller.py              [courant]    point d'entrée : flux RSS, sitemaps, Google actualités, puis
+│   │   │                                       scraping ; en boucle, --once, --google, --urls, --check…
+│   │   ├── boucle.py, passage.py               boucle, menu clavier, rattrapage ; un passage (flux puis scraping)
+│   │   ├── base.py, journaux.py                ouverture de la base, état du poller ; journaux CSV et tables
+│   │   ├── verification.py                     --check et --couverture
+│   │   ├── parametres.py, outils.py            réglages (config/poller.toml) ; HTTP, traces, texte
+│   │   ├── reseau.py, clavier.py               surveillance de la connexion ; touches du menu
+│   │   ├── flux/                               lecture des flux
+│   │   │   ├── lecture.py, google_news.py      RSS / sitemaps / Google ; liens news.google.com
+│   │   │   ├── liens_google.py                 liens Google avant scraping (résolution, doublons)
+│   │   │   ├── presse_etrangere.py, frequences.py  presse étrangère ignorée ; fréquence par type de flux
+│   │   │   └── integration.py                  articles lus -> entrée commune des pre_sources
+│   │   └── scraping/                           lecture des pages des articles
+│   │   ├── file.py, scraper.py                 choix des pages à scraper ; une page -> entrée commune des sources
+│   │   ├── pages.py                            téléchargement et extraction du contenu d'une page
+│   │   ├── contenu.py                          corps de l'article seul (sans auteur, articles liés, pied de page)
+│   │   └── blocages.py                         médias qui bloquent le scraping
+│   ├── ingestion/                 [module]     entrées COMMUNES à tous les parsers (poller et futurs) :
+│   │   ├── pre_sources.py                      ajouter_pre_source : dédoublonnage, média, insertion, score
+│   │   ├── sources.py                          enregistrer_source : garde-fou qualité, liaison, score
+│   │   ├── medias.py                           média d'une URL (domaine, création, nom)
+│   │   └── detection.py                        score de détection isolé, traces [CAS POSSIBLE]…
+│   ├── scoring/                                détection des cas
+│   │   ├── nlp_scoring.py         [au besoin]  rescorer toute la base (nouveau modèle, lexique, règles),
+│   │   │                                       --extraction-seule ; aussi appelé par le poller à chaque article
+│   │   ├── entrainer_score.py     [au besoin]  réentraîner le score v2 à partir des validations humaines
+│   │   ├── modele_score_v2.json   [données]    modèle en service : poids, seuils, historique des versions
+│   │   ├── score_detection.py     [module]     score v2 (0-100) : critères, décision, statut
+│   │   ├── perimetre.py           [module]     écarte les articles en langue étrangère et les cas à l'étranger
+│   │   ├── extraction_grille.py   [module]     remplit les champs du cas (type, motif, commune, auteurs…)
+│   │   └── victimes.py            [module]     victimes de l'entrave (structure ciblée du brouillon)
+│   ├── rapports/
+│   │   ├── rapports_validation.py     [courant]    bilan, revue_cas, priorites, comparaison_scores, scoring_details,
+│   │                                           erreurs_media, etat_medias, export_cas, comparaison_extractions,
+│   │                                           corrections_manuelles, nouveaux_cas, doublons_probables,
+│   │                                           communes_a_verifier
+│   │   ├── communes.py                [module]     méthode du rapport communes_a_verifier
+│   │   ├── doublons.py                [module]     méthode du rapport doublons_probables (paires de cas
+│   │   │                                           qui décrivent sans doute le même événement)
+│   │   └── priorites_validation.sql   [courant]    requête des articles à valider en priorité (rapport
+│   │                                           priorites, ou DBeaver)
+│   ├── data_ref/                               base de données et référentiels
+│   │   ├── init_base.py           [une fois]   créer une base vide au dernier schéma
+│   │   ├── maj_base.py            [au besoin]  migrer la base au dernier schéma (après un pull qui le change ;
+│   │   │                                       refus si le poller tourne, copie de la base avant)
+│   │   ├── sauvegarder_base.py    [courant]    copie contrôlée de la base, avec rotation (lancée aussi par
+│   │   │                                       le poller une fois par jour)
+│   │   ├── import_communes.py     [une fois]   importer le référentiel INSEE des communes (relançable :
+│   │   │                                       met à jour sans doublon)
+│   │   ├── exporter_referentiel.py    [au besoin]  exporter fournisseurs, flux, orientations, communes en CSV
+│   │   ├── importer_referentiel.py    [au besoin]  recharger ces CSV dans une base (vide ou non, sans écraser)
+│   │   ├── referentiel.py         [module]     tables et colonnes exportées, règles d'import
+│   │   └── orientations.py        [module]     référentiel des orientations politiques
+│   ├── fournisseurs/                           sources à surveiller
+│   │   ├── ajouter_fournisseur.py     [au besoin]  déclarer un média et ses flux
+│   │   └── config_google_news.py  [au besoin]  ajouter des recherches Google actualités
+│   ├── diagnostic/
+│   │   └── tester_acces_media.py  [au besoin]  tester l'accès à un média (RSS, sitemap, page, Google)
+│   │                                           avant de l'ajouter
+│   ├── nettoyage/                              remise à niveau de données anciennes
+│   │   ├── regrouper_cas_articles.py [au besoin] un seul cas par article, une ligne par article dans
+│   │   │                                       un cas (cas créés avant le 08/12/2026)
+│   │   ├── normaliser_urls.py     [au besoin]  recalculer les URL nettoyées (à relancer si les règles
+│   │   │                                       d'URL de commun/urls.py changent)
+│   │   ├── corriger_presources_google.py [au besoin] liens Google : supprimer les pages « Google
+│   │   │                                       Actualités » scrapées à tort, remplacer les liens par l'URL de
+│   │   │                                       l'article, ranger les articles sous le média de leur domaine
+│   │   │                                       (relancer tant que des liens restent non résolus)
+│   │   ├── normaliser_dates.py    [une fois]   uniformiser les formats de date
+│   │   ├── importer_avis.py       [au besoin]  reporter dans cas_flag_reel (et cas_sma) les avis d'un
+│   │   │                                       fichier de relecture du rapport priorites, ou les
+│   │   │                                       validations d'un export_cas (base restaurée)
+│   │   ├── recuperer_urls_non_articles.py [une fois] retrouver les articles derrière des URL d'images…
+│   │   └── purger_urls_non_articles.py [une fois]  …puis supprimer celles qui restent (dans cet ordre)
+│   ├── cas/
+│   │   └── cas_entrave.py         [module]     grille des cas : valeurs autorisées, contrôle, export
+│   └── commun/                                 outils partagés
 │   ├── chemins.py                 [module]     emplacement de la base (seul endroit où il est défini),
 │   │                                           option --db commune à tous les scripts
+│   ├── base.py                    [module]     ouverture de la base (clés étrangères, attente, mode WAL),
+│   │                                           reprise sur verrou, verrou d'exécution du poller ; ce qui
+│   │                                           dépend du moteur SQL (structure, dates)
 │   ├── reglages.py                [module]     lecture des fichiers de config/
 │   ├── journal.py                 [module]     journaux (console + monitoring/), progression, séparateurs
 │   ├── dates.py                   [module]     dates UTC au format de la base
 │   └── urls.py                    [module]     nettoyage d'URL, URL d'article, URL de référence, domaine
 ├── tests/                         [courant]    tests automatiques (voir « Tests »)
-├── docs/                                       schéma de la
-│                                               base
-│                                               
-├── legacy/                        [archive]    anciens scripts à fichiers CSV et ancien moteur de score v1,
-│                                               plus utilisés
-├── pyproject.toml, uv.lock                     dépendances (uv), réglages de ruff et de l'éditeur
-├── tox.ini                                     lancement des tests avec tox
-├── output/                        (créé)       base SQLite et rapports CSV, non versionnés
+├── docs/                                       schéma de la base, analyse du modèle de données
+├── output/                        (créé)       rapports CSV et exports, non versionnés
 └── monitoring/                    (créé)       journaux mensuels par opération, non versionnés
 ```
 
@@ -369,17 +489,18 @@ il fonctionne et comment le lancer. Ordre de lecture conseillé :
 5. `data_ref/init_base.py` : le schéma commenté de la base.
 
 Chaque dossier de code est un paquet Python (fichier `__init__.py`) et
-les imports partent de la racine du dépôt : `from commun import urls`,
+les imports partent de `src/` : `from commun import urls`,
 `from scoring import nlp_scoring`, `from polling.flux.lecture import lire_source`.
 On lit donc dans l'import d'où vient chaque module. Un script lancé comme
-fichier ajoute seulement la racine du dépôt au chemin de recherche
-(trois lignes commentées en tête de script).
+fichier ajoute seulement `src/` au chemin de recherche (trois lignes
+commentées en tête de script) ; les tests font de même
+(`tests/commun.py`).
 
 ## Ajouter une autre source d'articles (parser)
 
 Le poller n'est qu'une entrée parmi d'autres. Un nouveau parser
 (lettre d'information, réseau social, import de fichier, API d'un
-éditeur…) se range dans son propre paquet à la racine du dépôt, lit
+éditeur…) se range dans son propre paquet de `src/`, lit
 ses données, puis écrit par les entrées communes de `ingestion/` :
 
 - `ingestion.pre_sources.ajouter_pre_source(conn, url, titre, résumé, …)`
@@ -397,21 +518,25 @@ Le parser valide sa transaction (`conn.commit()`). Exemple dans
 ## Opérations courantes
 
 ```
-uv run python scoring/nlp_scoring.py                     # rescorer tout (historique conservé)
-uv run python scoring/nlp_scoring.py --extraction-seule  # refaire seulement l'extraction des cas
-uv run python rapports/rapports_validation.py --rapport bilan               # cas identifiés, statuts, par jour / semaine
-uv run python rapports/rapports_validation.py --rapport revue_cas           # cas des 21 derniers jours / validation humaine
-uv run python rapports/rapports_validation.py --rapport priorites           # articles à valider en priorité
-uv run python rapports/rapports_validation.py --rapport comparaison_scores  # modèle actuel / précédent (après réentraînement)
-uv run python rapports/rapports_validation.py --rapport corrections_manuelles
-uv run python rapports/rapports_validation.py --rapport priorites --avec-texte  # articles à valider, avec résumé et texte, pour relecture
-uv run python nettoyage/importer_avis.py output/priorites_avis.csv               # reporter les avis du fichier relu (simulation)
-uv run python nettoyage/importer_avis.py output/priorites_avis.csv --appliquer   # ... puis écriture dans cas_flag_reel
-uv run python rapports/rapports_validation.py --rapport etat_medias         # médias qui marchent bien ou non (flux, pages, cas)
-uv run python rapports/rapports_validation.py --rapport export_cas          # les cas avec grille, origine (média, flux), scores et identifiants
-uv run python polling/poller.py --urls https://...        # analyser un article précis
-uv run python nettoyage/corriger_presources_google.py --reperage   # liens Google à corriger (sans rien modifier)
-uv run python nettoyage/corriger_presources_google.py              # les corriger
+uv run python src/scoring/nlp_scoring.py                     # rescorer tout (historique conservé)
+uv run python src/scoring/nlp_scoring.py --extraction-seule  # refaire seulement l'extraction des cas
+uv run python src/rapports/rapports_validation.py --rapport bilan               # cas identifiés, statuts, par jour / semaine
+uv run python src/rapports/rapports_validation.py --rapport revue_cas           # cas des 21 derniers jours / validation humaine
+uv run python src/rapports/rapports_validation.py --rapport priorites           # articles à valider en priorité
+uv run python src/rapports/rapports_validation.py --rapport comparaison_scores  # modèle actuel / précédent (après réentraînement)
+uv run python src/rapports/rapports_validation.py --rapport corrections_manuelles
+uv run python src/rapports/rapports_validation.py --rapport priorites --avec-texte  # articles à valider, avec résumé et texte, pour relecture
+uv run python src/nettoyage/importer_avis.py output/priorites_avis.csv               # reporter les avis du fichier relu (simulation)
+uv run python src/nettoyage/importer_avis.py output/priorites_avis.csv --appliquer   # ... puis écriture dans cas_flag_reel
+uv run python src/nettoyage/importer_avis.py export_cas.csv                        # base restaurée : reprendre les validations d'un export_cas (simulation)
+uv run python src/rapports/rapports_validation.py --rapport etat_medias         # médias qui marchent bien ou non (flux, pages, cas)
+uv run python src/rapports/rapports_validation.py --rapport export_cas          # une ligne par cas : export_cas.csv (simple : cas, provenance, doublon possible), export_cas_detail.csv (complet), export_cas_doublons.csv (paires) ; doublons recalculés d'abord
+uv run python src/rapports/rapports_validation.py --rapport doublons_probables  # cas qui décrivent sans doute le même événement ; paires écrites dans la table cas_doublons, avis (NocoDB) conservés
+uv run python src/rapports/rapports_validation.py --rapport export_doublons     # table cas_doublons + champs des deux cas (CSV) et dossiers JSON par paire (.jsonl)
+uv run python src/rapports/rapports_validation.py --rapport communes_a_verifier # communes douteuses des cas (homonymes, prénoms pris pour un lieu), après chaque rescorage
+uv run python src/polling/poller.py --urls https://...        # analyser un article précis
+uv run python src/nettoyage/corriger_presources_google.py --reperage   # liens Google à corriger (sans rien modifier)
+uv run python src/nettoyage/corriger_presources_google.py              # les corriger
 ```
 
 Pages enregistrées sans titre (anciennes lignes) : les faire re-scraper
@@ -503,9 +628,9 @@ contraire tout ce qui a été découvert dans la semaine, anciens
 articles compris.
 
 Réapprendre les poids du score après de nouvelles validations
-(`cas_flag_reel`) : `uv sync --group dev` puis
-`uv run python scoring/entrainer_score.py --db data/libertes_culturelles.db --modele scoring/modele_test.json`,
-comparer, et seulement ensuite remplacer `scoring/modele_score_v2.json`
+(`cas_flag_reel`) :
+`uv run --with numpy --with scipy python src/scoring/entrainer_score.py --modele output/modele_test.json`,
+comparer, et seulement ensuite remplacer `src/scoring/modele_score_v2.json`
 (`--cible source` ou `--cible pre_source` pour ne remplacer qu'une partie).
 
 ## Configuration
@@ -569,21 +694,53 @@ nombreuses) : elles sont comptées dans la ligne `[DÉTECTION]`.
 ## Tests
 
 ```
-uv run python -m unittest discover -s tests -t .
+uv run python -m unittest discover -s tests -t .     # tous les tests
+uv run python -m unittest tests.test_urls            # un seul fichier
 ```
 
-ou `tox`. Les tests créent leurs bases dans des dossiers temporaires et
-ne touchent ni à `output/` ni à `monitoring/`.
+Bibliothèque standard seule (unittest). Les tests créent leurs bases
+dans des dossiers temporaires et ne touchent ni à `data/`, ni à
+`output/`, ni à `monitoring/` ; ceux de l'entraînement du score
+(numpy, scipy) sont sautés si ces bibliothèques manquent.
 
-Vérification du code : `uv run ruff check .` (règles : erreurs réelles —
-syntaxe, noms non définis, imports et variables inutilisés).
+Vérification du code : `uvx ruff check .` (corrections sûres :
+`uvx ruff check --fix .`). Règles : celles du dépôt Data for Good
+(`ruff.toml` de la racine : erreurs réelles, imports, syntaxe), durcies
+pour ce dossier par `ruff.toml` (pièges courants, noms ambigus, dates
+sans fuseau, `except Exception` à justifier par un commentaire
+`# noqa: BLE001 (raison)`, ordre des imports, syntaxe Python 3.12…).
+La longueur des lignes n'est pas encore contrôlée.
+
+Avant chaque commit (pre-commit) : installer une fois par poste avec
+`uvx pre-commit install` ; ruff (avec correction automatique), conflits
+de fusion et fins de ligne sont alors vérifiés à chaque `git commit`.
+Sur tout le dépôt : `uvx pre-commit run --all-files`.
+
+Sur GitHub : les tests sont joués à chaque push et pull request
+(`.github/workflows/tests.yaml`), ainsi que ruff (`python-lint.yaml`)
+quand du Python change ; le lint des workflows YAML (`yaml.yaml`,
+règles `.yamllint`) sur les pull requests. Les workflows sont en `.yaml`, commencent par `---` et
+épinglent les actions par empreinte de commit.
 
 Éditeur (VS Code / Pylance) : ouvrir le dossier racine du dépôt ; les
-imports (`from commun import ...`) sont alors reconnus sans réglage.
+imports (`from commun import ...`) sont reconnus grâce au réglage
+`extraPaths` (dossier `src/`) de `[tool.pyright]` dans le
+`pyproject.toml` de la racine.
 Un nouveau dossier de code reçoit un fichier `__init__.py`.
+
+## Mise à jour de ce document
+
+Ce README décrit l'état courant de l'outil : il est mis à jour dans le
+même commit que toute évolution qui change une commande, une option,
+un réglage, un statut, un rapport, le schéma de la base ou un fichier
+(ajout, suppression, changement de rôle : arbre de « Organisation du
+dossier ») ; règle aussi inscrite dans `docs/specs.md`.
 
 ## Documentation
 
 - `docs/schéma-de-base-de-données-libertés-culturelles.md` : tables et colonnes du schéma actuel
 - `docs/analyse-modele-donnees.md` : usage de chaque champ, pistes de nettoyage et de rétention
+- `docs/historique-versions.md` : notes de version des principaux scripts
+- `docs/seuils-detection.md` : seuil de création des cas, ce qu'il fait gagner et perdre, révision à chaque réentraînement
+- `docs/revue-sqlite.md` : revue de l'usage de SQLite (accès simultanés, sécurité, volumétrie, angles morts, solutions)
 - `docs/pistes-google-news-et-medias.md` : pistes pour Google actualités (blocages, doublons) et les médias qui bloquent le scraping (à traiter)

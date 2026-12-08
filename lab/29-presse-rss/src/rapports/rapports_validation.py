@@ -57,19 +57,41 @@ Rapports (--rapport, défaut : scoring_details) :
                       validés, état (bon, partiel, mauvais, bloqué,
                       sans activité). --depuis / --jusqua limitent les
                       journaux.
-  export_cas          les cas identifiés, une ligne par article du cas :
-                      champs de la grille (tables cas, cas_auteurs,
-                      cas_communes), identifiants de jointure avec la
-                      base (cas, pre_source, source, flux, médias),
-                      média et flux d'origine, scores et validations de
-                      la pre_source et de la source. --depuis /
-                      --jusqua : date de création du cas.
+  export_cas          les cas identifiés, une ligne par cas, en trois
+                      fichiers : export_cas.csv (simple : champs
+                      essentiels, provenance, doublon possible),
+                      export_cas_detail.csv (détaillé : grille,
+                      doublons, articles avec identifiants de jointure,
+                      média et flux d'origine, scores et validations),
+                      export_cas_doublons.csv (détail des paires de
+                      doublons ; doublons recalculés d'abord).
+                      --depuis / --jusqua : date de création du cas.
   nouveaux_cas        simulation sans écriture : cas que le prochain
                       rescorage va créer, conserver, retirer ou garder
                       (validés, corrigés) avec les seuils de
                       config/parametres.toml, ou ceux de
                       --seuil-pre-source / --seuil-source ; précision
                       estimée sur les articles déjà étiquetés.
+  doublons_probables  paires de cas qui décrivent sans doute le même
+                      événement (texte repris, même structure, même
+                      commune, noms propres rares, titres proches,
+                      dates proches), groupées, avec un cas principal
+                      proposé ; paires écrites dans la table
+                      cas_doublons (avis conservés) ; groupes formés
+                      seulement par les paires sûres (70 et plus) ou
+                      jugées « doublon ». --seuil-doublon,
+                      --seuil-groupe-doublon, --fenetre-jours. Méthode : rapports/doublons.py.
+  export_doublons     la table cas_doublons, une ligne par paire, avec
+                      les champs des deux cas (dates, communes,
+                      structure, auteurs, médias, URL, extraits) et les
+                      avis ; plus un fichier .jsonl (un dossier JSON par
+                      paire, textes plus longs) pour tester une
+                      relecture automatique ; part de doublons par
+                      tranche de score selon les avis humains.
+  communes_a_verifier cas dont les communes sont douteuses (homonymes
+                      non départagés, prénoms ou mots courants pris pour
+                      un lieu, commune isolée) ; rien n'est modifié.
+                      À rejouer après chaque rescorage (rapports/communes.py).
 
 Une table absente (base trop ancienne) est signalée avec un renvoi
 vers data_ref/init_base.py ou data_ref/maj_base.py.
@@ -87,8 +109,8 @@ import argparse
 import csv
 import os
 import re
-import sqlite3
 import sys
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 
 # Lancement comme fichier (uv run python src/rapports/rapports_validation.py) : le
@@ -97,12 +119,15 @@ from datetime import UTC, date, datetime, timedelta
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from commun import urls as URLS
+from rapports import communes as COMMUNES
+from rapports import doublons as DOUBLONS
 from scoring import score_detection as SD
 
-VERSION = "v2.12"
+VERSION = "v2.21"
 
 # préfixe de scores.moteur_version du score v2 (score_detection.py)
 PREFIXE_V2 = "score_detection"
@@ -125,9 +150,7 @@ def verifier_base(conn, chemin, tables):
     """Refuse l'exécution si une table requise par le rapport est
     absente (base trop ancienne)."""
     for table in tables:
-        if not conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' "
-                "AND name = ?", (table,)).fetchone():
+        if not BASE.table_existe(conn, table):
             log("[REFUS] " + chemin + " : table " + table
                 + " absente (base trop ancienne ?). Lancez "
                 "init_base.py ou maj_base.py (v2.3+).")
@@ -403,9 +426,10 @@ def _filtre_periode(colonne):
         clause += f" AND {colonne} >= ?"
         params.append(BILAN_DEPUIS)
     if BILAN_JUSQUA:
-        # --jusqua est inclus : on compare au lendemain
-        clause += f" AND {colonne} < date(?, '+1 day')"
-        params.append(BILAN_JUSQUA)
+        # --jusqua est inclus : on compare au lendemain (calculé ici :
+        # pas de fonction de date du moteur)
+        clause += f" AND {colonne} < ?"
+        params.append((date.fromisoformat(BILAN_JUSQUA) + timedelta(days=1)).isoformat())
     return clause, params
 
 
@@ -542,9 +566,13 @@ SQL_VALIDATION_CAS = ("CASE cas_avere WHEN 1 THEN 'avéré' WHEN 0 THEN 'non av�
 # ------------------------------------------------------------------
 # Rapport « export_cas » : les cas identifiés avec leur origine
 # ------------------------------------------------------------------
-# Une ligne par article d'un cas (table cas_sources) : un cas repris
-# par plusieurs articles a plusieurs lignes, avec les mêmes champs de
-# grille ; un cas sans article (saisi à la main sans URL) a une ligne.
+# Une ligne par cas (08/12/2026 ; auparavant une par article) : les
+# colonnes propres à un article (URL, ids, média, flux, scores...) sont
+# réunies dans la cellule, une valeur par article séparées par « | »,
+# dans le même ordre d'une colonne à l'autre (nb_articles). Colonnes de
+# doublons : paires du cas dans la table cas_doublons (dernier calcul du
+# rapport doublons_probables, paires au seuil) ; le détail de ces paires
+# est écrit à côté (export_cas_doublons.csv, format export_doublons).
 # Les colonnes *_id permettent de retrouver chaque ligne dans la base.
 ENTETE_EXPORT_CAS = [
     # cas (grille) et suivi
@@ -553,6 +581,13 @@ ENTETE_EXPORT_CAS = [
     "motif", "consequence", "secteur", "auteurs", "communes",
     "date_creation_utc", "date_modification_utc",
     "date_dernier_affinage_utc",
+    # doublons possibles (table cas_doublons) : nombre, meilleur score,
+    # « id (score) ; ... » du plus probable au moins probable, groupe et
+    # cas principal proposé, avis humains donnés sur ces paires
+    "nb_doublons", "score_doublon_max", "doublons_possibles", "groupe_doublon",
+    "cas_principal_propose", "avis_doublons",
+    # articles du cas (une valeur par article, séparées par « | »)
+    "nb_articles",
     # article du cas et jointures
     "url_reference", "pre_source_id", "source_id", "flux_id",
     # média qui a publié l'article
@@ -561,8 +596,8 @@ ENTETE_EXPORT_CAS = [
     # flux qui a apporté l'article
     "type_flux", "flux_url", "flux_actif", "fournisseur_flux_id",
     "fournisseur_flux_nom", "fournisseur_flux_type",
-    # article
-    "titre_article", "date_publication_utc", "date_import_utc",
+    # article (resume_rss : résumé brut du flux, utile pour dédoublonner)
+    "titre_article", "resume_rss", "date_publication_utc", "date_import_utc",
     # détection et validations
     "score_pre_source", "cas_possible_pre_source", "date_detection_pre_source_utc",
     "score_source", "cas_possible_source", "date_detection_source_utc",
@@ -590,7 +625,8 @@ SELECT c.id, c.cas_avere, c.origine, c.niveau_donnees, c.titre, c.description,
        COALESCE(p.date_import_utc, s.date_import_utc),
        p.score_detection, p.cas_possible, p.date_detection_utc,
        s.score_detection, s.cas_possible, s.date_detection_utc,
-       s.date_scraping_utc, p.cas_flag_reel, s.cas_flag_reel, s.cas_sma
+       s.date_scraping_utc, p.cas_flag_reel, s.cas_flag_reel, s.cas_sma,
+       s.url_canonique, s.og_url, s.url_finale, s.url, p.url_page, p.contenu_rss
 FROM cas c
 LEFT JOIN (
     SELECT cs.cas_id, cs.url, cs.media_id,
@@ -637,12 +673,119 @@ def _communes_par_cas(conn):
     return {k: " | ".join(v) for k, v in communes.items()}
 
 
+# positions dans une ligne de SQL_EXPORT_CAS (avant l'ajout des auteurs
+# et communes) : URL de l'article et titre de l'article
+POS_URL_REFERENCE = 16
+POS_TITRE_ARTICLE = 31
+
+
+# colonnes de doublons, vides si le cas n'en a pas (ENTETE_EXPORT_CAS)
+SANS_DOUBLON = ["0", "", "", "", "", ""]
+
+# Export simple (export_cas.csv), une ligne par cas : champs essentiels
+# du cas, provenance, doublon possible. Le détail complet est
+# export_cas_detail.csv (ENTETE_EXPORT_CAS). Chaque colonne simple est
+# soit une colonne du détail (même nom), soit calculée (validation,
+# doublon_possible). Validations humaines des articles : cas_flag_reel
+# (étiquette pre_source, source) et cas_sma (revue métier de la source),
+# une valeur par article comme la provenance.
+ENTETE_EXPORT_CAS_SIMPLE = [
+    # cas
+    "cas_id", "validation", "cas_flag_reel_pre_source", "cas_flag_reel_source",
+    "cas_sma", "titre", "description", "date_cas", "communes",
+    "structure_ciblee", "type_entrave", "motif", "consequence", "secteur",
+    "auteurs",
+    # provenance (une valeur par article, séparées par « | »)
+    "nb_articles", "media_nom", "url_reference", "type_flux",
+    "date_publication_utc", "pre_source_id", "source_id",
+    "score_pre_source", "score_source",
+    # doublon possible
+    "doublon_possible", "score_doublon_max", "doublons_possibles"]
+VALIDATION_LIBELLE = {"1": "avéré", "0": "pas un cas", "": "à valider"}
+
+
+def chemin_export_detail(chemin_sortie):
+    """Chemin de l'export détaillé, à côté de l'export simple :
+    export_cas.csv -> export_cas_detail.csv."""
+    racine, extension = os.path.splitext(chemin_sortie)
+    return f"{racine}_detail{extension or '.csv'}"
+
+
+def ligne_simple(ligne_detail, index):
+    """Ligne de l'export simple à partir d'une ligne du détail
+    (index : {colonne: position} de ENTETE_EXPORT_CAS)."""
+    valeurs = []
+    for colonne in ENTETE_EXPORT_CAS_SIMPLE:
+        if colonne == "validation":
+            valeurs.append(VALIDATION_LIBELLE.get(
+                str(ligne_detail[index["cas_avere"]]), "à valider"))
+        elif colonne == "doublon_possible":
+            valeurs.append("oui" if ligne_detail[index["nb_doublons"]] not in ("", "0")
+                           else "non")
+        else:
+            valeurs.append(ligne_detail[index[colonne]])
+    return valeurs
+
+
+def _doublons_par_cas(conn):
+    """{cas_id: [nb, score max, « id (score) ; ... », groupe, principal,
+    avis]} d'après la table cas_doublons (paires au seuil du dernier
+    calcul, et paires jugées « doublon » par une personne même sous le
+    seuil) ; {} sans table."""
+    if not BASE.table_existe(conn, "cas_doublons"):
+        return {}
+    paires = {}
+    infos = {}
+    for a, b, score, groupe, principal, avis in conn.execute(
+            "SELECT cas_id_1, cas_id_2, score, groupe, cas_principal_propose, "
+            "avis FROM cas_doublons WHERE au_seuil = 1 OR avis = 'doublon'"):
+        for x, y in ((a, b), (b, a)):
+            paires.setdefault(x, []).append((score, y, avis))
+            if groupe and x not in infos:
+                infos[x] = (groupe, principal)
+    resultat = {}
+    for cas_id, liste in paires.items():
+        liste.sort(key=lambda p: (-p[0], p[1]))
+        groupe, principal = infos.get(cas_id, ("", ""))
+        avis = Counter(a for _, _, a in liste if a)
+        resultat[cas_id] = [
+            str(len(liste)), str(liste[0][0]),
+            " ; ".join(f"{y} ({s})" for s, y, _ in liste),
+            groupe or "", principal or "",
+            ", ".join(f"{n} {a}" for a, n in avis.most_common())]
+    return resultat
+
+
 def rapport_export_cas(conn, chemin_sortie):
-    """Écrit export_cas.csv : les cas (validés ou non), une ligne par
-    article du cas, avec les champs de la grille, les identifiants
-    de jointure, le média et le flux d'origine, les scores et les
-    validations. --depuis / --jusqua filtrent sur la date de
-    création du cas. Retourne (cas, lignes, lignes)."""
+    """Écrit deux exports des cas (validés ou non), une ligne par cas :
+      * export_cas.csv (chemin_sortie), SIMPLE : champs essentiels du
+        cas, provenance (média, URL, type de source, date, ids, scores)
+        et doublon possible (ENTETE_EXPORT_CAS_SIMPLE) ;
+      * export_cas_detail.csv à côté, DÉTAILLÉ : champs de la grille,
+        doublons possibles (table cas_doublons), puis les articles du
+        cas (une valeur par article dans chaque cellule, séparées par
+        « | ») : identifiants de jointure, média et flux d'origine,
+        scores et validations (ENTETE_EXPORT_CAS ; lu par
+        nettoyage/importer_avis.py). Lance
+    d'abord le calcul des doublons (table cas_doublons à jour, sans
+    écrire doublons_probables.csv). Écrit à côté export_cas_doublons.csv :
+    le détail des paires de doublons de ces cas (format export_doublons). --depuis / --jusqua filtrent sur
+    la date de création du cas. Retourne (cas, articles, lignes)."""
+    # doublons recalculés d'abord (calcul du rapport doublons_probables,
+    # table cas_doublons seule : pas de doublons_probables.csv, le détail
+    # des paires est export_cas_doublons.csv), pour que les colonnes de
+    # doublons soient à jour ; les avis déjà donnés sont gardés
+    dossier = os.path.dirname(os.path.abspath(chemin_sortie))
+    if dossier and not os.path.isdir(dossier):
+        os.makedirs(dossier, exist_ok=True)
+    chemin_doublons = os.path.join(dossier, "export_cas_doublons.csv")
+    chemin_detail = chemin_export_detail(chemin_sortie)
+    log("[ÉTAPE 1/3] calcul des doublons possibles entre cas (méthode du "
+        "rapport doublons_probables) : table cas_doublons mise à jour, avis "
+        "déjà donnés conservés")
+    DOUBLONS.rapport_doublons(conn, None, log=log)
+    log(f"[ÉTAPE 2/3] export des cas, une ligne par cas : {chemin_sortie} "
+        f"(simple) et {chemin_detail} (détaillé)")
     clause, params = _filtre_periode("c.date_creation_utc")
     # SQL_TYPE_FLUX est défini plus bas dans le module (revue_cas) :
     # inséré à l'exécution
@@ -652,23 +795,47 @@ def rapport_export_cas(conn, chemin_sortie):
     lignes = []
     for ligne in lignes_sql:
         ligne = ["" if v is None else v for v in ligne]
+        # 6 dernières colonnes : URL de la page et de la pre_source,
+        # résumé du flux. url_reference recalculée ici (jamais un lien
+        # Google si la page est connue), pas reprise de cas_sources.url
+        *ligne, canon, og, finale, url_page_src, url_page_pre, resume = ligne
+        ligne[POS_URL_REFERENCE] = (
+            URLS.url_reference(canon, og, finale, url_page_src)
+            or URLS.url_reference(url_page=url_page_pre)
+            or ligne[POS_URL_REFERENCE])
+        ligne.insert(POS_TITRE_ARTICLE + 1, resume)
         cas_id = ligne[0]
         # les 13 premières colonnes (jusqu'au secteur) sont celles du cas ;
         # auteurs et communes s'insèrent juste après (ENTETE_EXPORT_CAS)
         lignes.append([*ligne[:13], auteurs.get(cas_id, ""), communes.get(cas_id, ""), *ligne[13:]])
 
-    dossier = os.path.dirname(os.path.abspath(chemin_sortie))
-    if dossier and not os.path.isdir(dossier):
-        os.makedirs(dossier, exist_ok=True)
-    with open(chemin_sortie, "w", encoding="utf-8-sig", newline="") as f:
+    # une ligne par cas : colonnes du cas (jusqu'à
+    # date_dernier_affinage_utc), doublons, puis articles réunis
+    i = {c: n for n, c in enumerate(ENTETE_EXPORT_CAS)}
+    fin_cas = i["date_dernier_affinage_utc"] + 1
+    articles = {}
+    for ligne in lignes:
+        articles.setdefault(ligne[0], []).append(ligne)
+    doublons = _doublons_par_cas(conn)
+    par_cas = {}
+    for cas_id, ses_lignes in articles.items():
+        premiere = ses_lignes[0]
+        reunies = [" | ".join(str(lg[k]) for lg in ses_lignes)
+                   if len(ses_lignes) > 1 else premiere[k]
+                   for k in range(fin_cas, len(premiere))]
+        nb_articles = sum(1 for lg in ses_lignes if lg[fin_cas])  # avec une URL
+        par_cas[cas_id] = [*premiere[:fin_cas],
+                           *doublons.get(cas_id, SANS_DOUBLON),
+                           str(nb_articles), *reunies]
+
+    with open(chemin_detail, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f, delimiter=";")
         w.writerow(ENTETE_EXPORT_CAS)
-        w.writerows(lignes)
-
-    i = {c: n for n, c in enumerate(ENTETE_EXPORT_CAS)}
-    par_cas = {}
-    for ligne in lignes:
-        par_cas.setdefault(ligne[i["cas_id"]], ligne)
+        w.writerows(par_cas.values())
+    with open(chemin_sortie, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(ENTETE_EXPORT_CAS_SIMPLE)
+        w.writerows(ligne_simple(ligne, i) for ligne in par_cas.values())
     def compte(colonne, ensemble):
         res = {}
         for ligne in ensemble:
@@ -676,8 +843,12 @@ def rapport_export_cas(conn, chemin_sortie):
             res[cle] = res.get(cle, 0) + 1
         return ", ".join(f"{n} {k}" for k, n in
                          sorted(res.items(), key=lambda kv: -kv[1]))
-    log(f"[EXPORT CAS] {len(par_cas)} cas, {len(lignes)} ligne(s) "
-        "(une par article du cas)")
+    avec_doublons = sum(1 for c in par_cas if c in doublons)
+    log(f"[EXPORT CAS] {len(par_cas)} cas (une ligne par cas), {len(lignes)} "
+        f"article(s) ; {avec_doublons} cas avec des doublons possibles"
+        + ("" if doublons or not par_cas else
+           " (table cas_doublons vide ou absente : lancer le rapport "
+           "doublons_probables)"))
     validation = {"1": "avéré", "0": "non avéré", "": "à valider"}
     par_validation = {}
     for ligne in par_cas.values():
@@ -687,8 +858,27 @@ def rapport_export_cas(conn, chemin_sortie):
         f"{n} {k}" for k, n in sorted(par_validation.items(), key=lambda kv: -kv[1])))
     log(f"      par niveau de données : "
         f"{compte('niveau_donnees', par_cas.values())}")
-    log(f"      par type de flux (lignes) : {compte('type_flux', lignes)}")
-    return len(par_cas), len(lignes), len(lignes)
+    # lignes par article : sans les colonnes de doublons ni nb_articles
+    i_flux = i["type_flux"] - len(SANS_DOUBLON) - 1
+    par_flux = Counter(lg[i_flux] or "(vide)" for lg in lignes)
+    log("      par type de flux (articles) : " + ", ".join(
+        f"{n} {k}" for k, n in par_flux.most_common()))
+    # détail des paires de doublons de ces cas, à côté
+    log(f"[ÉTAPE 3/3] détail des paires de doublons de ces cas, une ligne par "
+        f"paire : {chemin_doublons}")
+    nb_paires = 0
+    if doublons:
+        _, _, nb_paires = DOUBLONS.export_doublons(
+            conn, chemin_doublons, log=log, jsonl=False, cas_ids=set(par_cas))
+    elif os.path.exists(chemin_doublons):
+        os.remove(chemin_doublons)          # pas de doublon : pas d'ancien fichier
+    log("[FICHIERS] " + os.path.basename(chemin_sortie)
+        + f" (simple) et {os.path.basename(chemin_detail)} (détaillé) : "
+        + f"{len(par_cas)} cas ; "
+        + (f"{os.path.basename(chemin_doublons)} : {nb_paires} paire(s) "
+           "de doublons possibles" if nb_paires else
+           "aucun doublon possible : pas de fichier de paires"))
+    return avec_doublons, len(par_cas) - avec_doublons, len(par_cas)
 
 
 def _auc(paires):
@@ -1009,7 +1199,7 @@ def _jours_sans_polling(conn):
     """Jours, entre le premier et le dernier import de la période,
     où aucune pre_source n'a été importée (poller arrêté ?)."""
     jours = {j for (j,) in conn.execute(
-        "SELECT DISTINCT strftime('%Y-%m-%d', date_import_utc) FROM pre_sources "
+        f"SELECT DISTINCT {BASE.expr_jour('date_import_utc')} FROM pre_sources "
         "WHERE date_import_utc IS NOT NULL")}
     jours.discard(None)
     if BILAN_DEPUIS:
@@ -1076,8 +1266,8 @@ def _bilan_cibles(conn, table, colonne_cas):
 # jours après sa publication (rattrapage : Google actualités renvoie
 # des articles de plusieurs mois, poller arrêté puis relancé)
 BILAN_ANCIEN_JOURS = 30
-_ANCIEN_SQL = ("julianday(date_import_utc) - julianday(date_publication_utc) "
-               f"> {BILAN_ANCIEN_JOURS}")
+_ANCIEN_SQL = (BASE.expr_ecart_jours("date_import_utc", "date_publication_utc")
+               + f" > {BILAN_ANCIEN_JOURS}")
 
 
 def _bilan_hors_perimetre(conn):
@@ -2140,6 +2330,21 @@ RAPPORTS = {
     "bilan": (rapport_bilan, "bilan.csv", ("pre_sources", "sources", "cas")),
     "revue_cas": (rapport_revue_cas, "revue_cas.csv",
                   ("pre_sources", "sources", "cas", "cas_sources")),
+    "doublons_probables": (lambda conn, sortie: DOUBLONS.rapport_doublons(
+                               conn, sortie, log=log),
+                           "doublons_probables.csv",
+                           ("cas", "cas_sources", "cas_communes", "communes",
+                            "pre_sources", "sources", "fournisseur_source")),
+    "export_doublons": (lambda conn, sortie: DOUBLONS.export_doublons(
+                            conn, sortie, log=log),
+                        "export_doublons.csv",
+                        ("cas", "cas_sources", "cas_communes", "communes",
+                         "cas_auteurs", "cas_doublons", "pre_sources",
+                         "sources", "fournisseur_source")),
+    "communes_a_verifier": (lambda conn, sortie: COMMUNES.rapport_communes(
+                                conn, sortie, log=log),
+                            "communes_a_verifier.csv",
+                            ("cas", "cas_communes", "communes", "cas_sources")),
     "nouveaux_cas": (rapport_nouveaux_cas, "nouveaux_cas.csv",
                      ("pre_sources", "sources", "cas", "cas_sources",
                       "cas_champs_auto", "scores", "scores_criteres", "flux",
@@ -2184,6 +2389,20 @@ def parser_arguments():
                     help="priorites --avec-texte : nombre maximal de "
                          "caractères du texte de page (défaut "
                          f"{PRIORITES_LONGUEUR_TEXTE})")
+    ap.add_argument("--seuil-doublon", type=int,
+                    default=DOUBLONS.REGLAGES["seuil"], metavar="N",
+                    help="doublons_probables : score minimal d'une paire "
+                         "listée (0-100, défaut %(default)s)")
+    ap.add_argument("--seuil-groupe-doublon", type=int,
+                    default=DOUBLONS.REGLAGES["seuil_groupe"], metavar="N",
+                    help="doublons_probables, export_cas : score minimal "
+                         "d'une paire qui forme un groupe ; les paires "
+                         "entre --seuil-doublon et ce seuil sont listées "
+                         "sans groupe (défaut %(default)s)")
+    ap.add_argument("--fenetre-jours", type=int,
+                    default=DOUBLONS.REGLAGES["fenetre_jours"], metavar="J",
+                    help="doublons_probables : écart de dates au-delà "
+                         "duquel une paire est pénalisée (défaut %(default)s)")
     ap.add_argument("--seuil-pre-source", type=int, default=None,
                     metavar="N", help="nouveaux_cas : seuil des pre_sources "
                     "à simuler (défaut : config/parametres.toml)")
@@ -2220,6 +2439,9 @@ def appliquer_options(args):
                 log(f"[REFUS] --{nom} attend une date AAAA-MM-JJ : {valeur}")
                 sys.exit(1)
     BILAN_DEPUIS, BILAN_JUSQUA = args.depuis, args.jusqua
+    DOUBLONS.REGLAGES.update(seuil=args.seuil_doublon,
+                             seuil_groupe=args.seuil_groupe_doublon,
+                             fenetre_jours=args.fenetre_jours)
     for cible_type in ("pre_source", "source"):
         valeur = getattr(args, "seuil_" + cible_type)
         if valeur is not None and not 0 <= valeur <= 100:
@@ -2266,8 +2488,7 @@ def main():
     sortie = args.sortie or os.path.join(CHEMINS.SORTIES,
                                          RAPPORTS[args.rapport][1])
 
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     verifier_base(conn, chemin, RAPPORTS[args.rapport][2])
     log("[RAPPORT] " + args.rapport + " (" + VERSION + ") sur "
         + chemin)
@@ -2277,13 +2498,16 @@ def main():
     duree = (datetime.now(UTC) - t0).total_seconds()
     etiquette = {"erreurs_media": "ligne(s) fournisseur/flux",
                  "etat_medias": "médias actifs / sans activité",
-                 "export_cas": "cas / lignes",
+                 "export_cas": "cas avec doublons possibles / sans",
                  "comparaison_extractions": "cibles communes / changements",
                  "corrections_manuelles": "cas / corrections",
                  "bilan": "pre-sources / cas / semaines",
                  "revue_cas": "articles / cas saisis à la main",
                  "priorites": "articles à valider / groupes",
-                 "nouveaux_cas": "nouveaux cas / autres prévisions"}.get(
+                 "nouveaux_cas": "nouveaux cas / autres prévisions",
+                 "doublons_probables": "paires à 70 et plus / sous 70",
+                 "export_doublons": "paires avec avis / sans avis",
+                 "communes_a_verifier": "cas à vérifier / autres cas avec communes"}.get(
         args.rapport, "pre-source(s)/source(s)")
     log("[OK] " + str(nb_a) + " + " + str(nb_b) + " (" + etiquette
         + ") = " + str(nb_lignes) + " ligne(s) en "

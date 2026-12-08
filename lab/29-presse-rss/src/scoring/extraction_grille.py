@@ -1,5 +1,5 @@
 """
-extraction_grille.py v1.0 — extraction des champs de la grille des cas
+extraction_grille.py v1.2 — extraction des champs de la grille des cas
 =====================================================================
 
 DFG libertés culturelles. Remplit, à partir du texte d'un article
@@ -48,15 +48,17 @@ import datetime as dt
 import os
 import re
 import unicodedata
+import urllib.parse
 from collections import Counter, defaultdict
 
 from cas import cas_entrave as GRILLE  # vocabulaires de la grille
+from commun import base as BASE
 from commun import reglages as REGLAGES  # config/*.toml
 from data_ref.orientations import ORIENTATIONS  # 17 orientations
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "v1.0"
+VERSION = "v1.9"
 LIBELLE = f"extraction_grille {VERSION}"
 A_PRECISER = GRILLE.A_PRECISER
 ORI_FAM = dict(ORIENTATIONS)          # libellé -> famille
@@ -251,10 +253,123 @@ def confiance_des_totaux(totaux, seuil_fort=8):
 
 
 
+# Textes de la page qui ne sont pas l'article, restés dans le contenu
+# enregistré (le nettoyage du scraping ne les voit pas : ils sont dans le
+# même bloc que le texte).
+# 1. Bandeau des pages La Dépêche / Midi Libre : crédit photo, « Ajouter
+#    aux sources préférées sur Google », rubriques, « Publié le ... ,
+#    mis à jour ... », « Article rédigé par Prénom Nom » (deux mots : le
+#    texte suit sans ponctuation), signature courte suivie du lecteur
+#    audio (« L.L. », « Adrien Pateau »), « l'essentiel ». Crédit photo
+#    juste avant : « Photo ... », « Illustration ... », « - Auteur » ou
+#    nom en capitales (« SEBASTIEN BELLAVAL »).
+_DATE_HEURE = r"(?:le \d{2}/\d{2}/\d{4} )?à \d{1,2}[:h]\d{2}"
+BANDEAU_PAGE = re.compile(
+    r"(?:\b(?:Photo|Illustration)\b[^!?]{0,80}?\s|\s-\s[^-.!?]{1,40}?\s"
+    r"|\s(?:[A-ZÀ-Ý]{2,}[A-ZÀ-Ý'-]*\s){1,3})?"
+    r"Ajouter aux sources préférées sur Google"
+    r"(?:.{0,300}?Publié le \d{2}/\d{2}/\d{4} à \d{1,2}[:h]\d{2}"
+    rf"(?: ?, mis à jour {_DATE_HEURE})?)?"
+    r"(?: Article rédigé par(?: [A-ZÀ-Ý][\w'-]*){2})?"
+    r"(?:(?: [A-ZÀ-Ý][\w.'-]*){1,2}(?= (?:import \{|let \w+ = \{|[a-z]+[A-Z]\w*\()))?"
+    r"(?: l'essentiel\b)?")
+# 2. Lecteur audio : code JavaScript (« import { ... } from '...'; let
+#    config = { ... }; initETXPlayer(config); ») ; chaque instruction est
+#    coupée jusqu'à son « ; ».
+CODE_PAGE = re.compile(
+    r"import \{[^}]*\} from '[^']*';?|let \w+ = \{.*?\}\s*\)?;"
+    r"|\b[a-z]+[A-Z]\w*\(\w*\);?(?: l'essentiel\b)?|\b[a-zA-Z_]\w*\(\w*\);", re.S)
+# 3. Bandeaux d'autres médias : franceinfo (« Pour sauvegarder cet
+#    article, connectez-vous ... », « Article rédigé par franceinfo - avec
+#    ... Radio France », « Temps de lecture : 1min », « voir plus tard »),
+#    actu.fr (« par La rédaction »), « • Mis à jour le », France 3
+#    régions (« Télévision Radio Choisir votre région Menu ... », « ©
+#    Radio France - Auteurs Publié le vendredi 17 juillet 2026 à 14h57 »),
+#    boutons de partage (« copier le lien Twitter Facebook ... »).
+#    « Publié le » n'est retiré que suivi d'une date ET d'une heure :
+#    « l'arrêté publié le 20 septembre » reste.
+BANDEAU_MEDIAS = re.compile(
+    r"Pour sauvegarder cet article, connectez-vous ou créez un compte \w+"
+    # Le Figaro : liens Google, tags, bouton « Sauvegarder », partage
+    r"|(?:Google(?: Discover| News)? \(ouvre un nouvel onglet\) ?)+"
+    r"(?:Sujets(?: [^ ]+){1,6}? (?=Lire dans l'app))?(?:Lire dans l'app ?)?"
+    r"|(?:Sauvegarder )?Fermer Sauvegarder un article Pour sauvegarder un article"
+    r" vous devez être connecté, vous pourrez ainsi les consulter sur tous vos"
+    r" appareils\."
+    r"|Copier le lien Lien copié"
+    r"|Article rédigé par [^.]{1,80}?(?= Publié le \d{2}/)"
+    r"|Télévision Radio Choisir votre région Menu Choisir votre région"
+    r"|(?:© Radio France(?: - [A-ZÀ-Ý][\w'-]*(?: [A-ZÀ-Ý][\w'-]*){1,5})? )?"
+    rf"Publié le (?:(?:{'|'.join(JOURS)}) )?\d{{1,2}} (?:{'|'.join(MOIS)}) \d{{4}}"
+    r" à \d{1,2}h\d{2}"
+    r"|(?:copier le lien )?(?:\b(?:Twitter|Facebook|Linked[Ii]n|Whats[Aa]pp|Messenger"
+    r"|Pocket|Email|E-mail|Mail|X|Bluesky|Threads|Flipboard)\b ?){2,}"
+    r"|Publié le \d{2}/\d{2}/\d{4}(?: à)? \d{1,2}[:h]\d{2}"
+    r"(?: ?[•,] ?[Mm]is à jour le \d{2}/\d{2}/\d{4}(?: à)? \d{1,2}[:h]\d{2})?"
+    r"(?: par [Ll]a rédaction)?(?: Temps de lecture ?: ?\d+ ?min)?(?: voir plus tard)?")
+# 4. Fin de l'article : à partir des commentaires (« 16 commentaires »)
+#    ou des listes d'autres articles (« Top Articles », « Plus
+#    d'articles », « Les plus lus », « Sur le même sujet », « Dans la
+#    même rubrique »), le texte n'est plus celui de l'article (cas 150 :
+#    « La première manifestation est prévue à Nantes, le samedi 10
+#    octobre », tiré d'un article voisin, devenait la date du cas). Coupé
+#    seulement après les 200 premiers caractères (marqueur en tête de page
+#    : menu, pas fin d'article).
+FIN_ARTICLE = re.compile(
+    r"\b\d+ commentaires?\b|\bPlus d'options\b|\bTop [Aa]rticles\b"
+    r"|\bPlus d'articles\b|\bLes plus lus\b|\bSur le même sujet\b"
+    r"|\bDans la même rubrique\b")
+
+
+def couper_fin_article(texte):
+    """Texte arrêté au premier marqueur de fin d'article (FIN_ARTICLE)
+    situé après les 200 premiers caractères."""
+    m = FIN_ARTICLE.search(texte, 200)
+    return texte[:m.start()] if m else texte
+
+
+# 5. Crédit « © Auteur/Agence » : jusqu'à 4 mots après « © » (majuscule,
+#    « / » ou « - » après le premier) ; le dernier
+#    est rendu s'il commence la phrase qui suit (mot suivant en minuscule :
+#    « © Maxppp Le maire a ... » garde « Le maire »).
+CREDIT = re.compile(r"©\s?([\w.'/-]+(?: (?:[A-ZÀ-Ý][\w.'/-]*|-)){0,3})")
+
+
+def _sans_credit(m):
+    mots = m.group(1).split()
+    suite = m.string[m.end():].lstrip()
+    if len(mots) > 1 and suite[:1].islower():
+        return " " + mots[-1] + " "
+    return " "
+
+
+# 6. Légende de photo signée « (PRÉNOM NOM / AGENCE) » : la légende (depuis
+#    la fin de la phrase précédente) est retirée avec la signature ; sa
+#    date (« au Havre, le 11 mars 2023 ») n'est pas celle du cas.
+_SIGNATURE_PHOTO = r"\([A-ZÀ-Ý][A-ZÀ-Ý .'-]+ / [A-ZÀ-Ý][A-ZÀ-Ý .'-]+\)"
+LEGENDE_PHOTO = re.compile(
+    rf"(?:(?:^|(?<=[.!?…»] ))[^.!?…]{{0,200}}[.!?]? ?)?{_SIGNATURE_PHOTO}")
+# 7. Phrases de bandeau cookies ou de consentement : phrase entière écartée.
+PHRASE_PARASITE = re.compile(
+    r"cookies|retirer votre consentement|paramétrage des traceurs", re.I)
+
+
+def retirer_textes_parasites(texte):
+    """Texte de l'article sans bandeau de page, code ni phrase cookies."""
+    if not texte:
+        return texte
+    texte = CODE_PAGE.sub(" ", BANDEAU_PAGE.sub(" ", couper_fin_article(texte)))
+    texte = normaliser_texte(CREDIT.sub(_sans_credit, BANDEAU_MEDIAS.sub(" ", texte)))
+    texte = LEGENDE_PHOTO.sub(" ", texte)
+    texte = " ".join(s for s in phrases(texte) if not PHRASE_PARASITE.search(s))
+    return normaliser_texte(texte)
+
+
 def texte_de_l_url(url):
     """Mots lisibles du chemin d'une URL (segments à tirets, sans
     identifiants numériques) : texte de repli d'une source sans contenu."""
-    path = re.sub(r"^https?://[^/]+", "", url or "").split("?")[0]
+    # caractères encodés décodés (« %C3%A0 » -> « à »)
+    path = urllib.parse.unquote(re.sub(r"^https?://[^/]+", "", url or "").split("?")[0])
     words = []
     for seg in path.split("/"):
         seg = re.sub(r"\.(html?|php)$", "", seg)
@@ -298,14 +413,41 @@ def date_de_l_url(url):
     return None
 
 
+# Date de l'événement visé (le concert, le spectacle, le festival), qui
+# est la date du cas, et non celle de la décision ou de l'article : date
+# annoncée par « prévu le », « programmé le », « devait se tenir le »,
+# « initialement », ou début d'une période « du 4 au 6 septembre ».
+ANNONCE_EVENEMENT = re.compile(
+    r"\b(?:prévue?s?|programmée?s?|initialement|"
+    r"devai(?:t|ent) (?:se tenir|avoir lieu|se dérouler|se produire|"
+    r"être (?:jouée?s?|donnée?s?|présentée?s?|projetée?s?)))"
+    r"(?:\s+\S+){0,5}\s+$", re.I)
+
+
 def extraire_date(texte, phrases_action, date_pub):
-    """Renvoie (date ISO, confiance, origine)."""
+    """Renvoie (date ISO, confiance, origine). Ordre de préférence : date
+    de l'événement visé (`ANNONCE_EVENEMENT`, période « du ... au ... »,
+    ou mois seul « prévue en février 2027 » : le 1er du mois),
+    puis date citée dans une phrase d'action, puis autre date du texte ;
+    à égalité, la plus proche de la date de publication. À défaut : jour
+    relatif (« samedi dernier », « hier »), puis date de publication."""
     cands = []
     mois = "|".join(MOIS)
-    for m in re.finditer(rf"\b(?:(?:{'|'.join(JOURS)})\s+)?(1er|\d{{1,2}})\s+({mois})(?:\s+(20\d{{2}}))?", texte, re.I):
-        d, mo, y = (1 if m[1] == "1er" else int(m[1])), MOIS[m[2].lower()], m[3]
+    for m in re.finditer(rf"\b(?:du\s+(1er|\d{{1,2}})\s+au\s+)?"
+                         rf"(?:(?:{'|'.join(JOURS)})\s+)?(1er|\d{{1,2}})\s+({mois})"
+                         rf"(?:\s+(20\d{{2}}))?", texte, re.I):
+        periode = m[1] is not None
+        jour = m[1] if periode else m[2]
+        d, mo, y = (1 if jour == "1er" else int(jour)), MOIS[m[3].lower()], m[4]
+        evenement = periode or bool(ANNONCE_EVENEMENT.search(texte[max(0, m.start() - 60):m.start()]))
         if y:
             year = int(y)
+        elif date_pub and evenement:
+            # événement annoncé (« prévu le 27 février ») : la première
+            # occurrence qui n'est pas passée de plus d'un mois à la
+            # publication (un article de juin parle de février prochain)
+            year = next(yy for yy in (date_pub.year - 1, date_pub.year, date_pub.year + 1)
+                        if dt.date(yy, mo, min(d, 28)) >= date_pub - dt.timedelta(days=31))
         elif date_pub:  # année manquante : la plus proche de la date de publication
             year = min((date_pub.year - 1, date_pub.year, date_pub.year + 1),
                        key=lambda yy: abs((dt.date(yy, mo, min(d, 28)) - date_pub).days))
@@ -316,18 +458,43 @@ def extraire_date(texte, phrases_action, date_pub):
         except ValueError:
             continue
         in_trig = any(m[0] in s for s in phrases_action)
-        cands.append((dd, "H" if in_trig else "M", "date explicite"))
+        cands.append((dd, "H" if in_trig or evenement else "M",
+                       "date de l'événement" if evenement else "date explicite", evenement))
+    # événement annoncé au mois seulement (« prévue en février 2027 ») :
+    # le 1er du mois (décision du 08/12/2026), origine « mois de
+    # l'événement » ; sans année, le mois à venir
+    for m in re.finditer(rf"\ben\s+({mois})(?:\s+(20\d{{2}}))?\b", texte, re.I):
+        if not ANNONCE_EVENEMENT.search(texte[max(0, m.start() - 60):m.start()] + " "):
+            continue
+        mo = MOIS[m[1].lower()]
+        if m[2]:
+            year = int(m[2])
+        elif date_pub:
+            year = next(yy for yy in (date_pub.year, date_pub.year + 1)
+                        if dt.date(yy, mo, 28) >= date_pub - dt.timedelta(days=31))
+        else:
+            continue
+        cands.append((dt.date(year, mo, 1), "H", "mois de l'événement", True))
     for m in re.finditer(r"\b(\d{1,2})/(\d{1,2})/(20\d{2})\b", texte):
         try:
-            cands.append((dt.date(int(m[3]), int(m[2]), int(m[1])), "M", "date numérique"))
+            cands.append((dt.date(int(m[3]), int(m[2]), int(m[1])), "M", "date numérique", False))
         except ValueError:
             pass
     if cands:
-        cands.sort(key=lambda c: (c[1] != "H", abs((c[0] - date_pub).days) if date_pub else 0))
+        cands.sort(key=lambda c: (not c[3], c[1] != "H",
+                                  abs((c[0] - date_pub).days) if date_pub else 0))
         c = cands[0]
         return c[0].isoformat(), c[1], c[2]
     if date_pub:
-        m = re.search(rf"\b({'|'.join(JOURS)})\b(?:\s+(dernier|prochain|soir|matin))?", texte, re.I)
+        m = re.search(rf"\b({'|'.join(JOURS)})\b(?:\s+(dernier|prochain|soir|matin))?"
+                      r"|\b(ce) (week-end|weekend)\b", texte, re.I)
+        if m and m[3]:
+            # « ce week-end » : le samedi de ce week-end ; article du lundi :
+            # le week-end passé ; du mardi au vendredi : celui qui vient
+            jour = date_pub.weekday()
+            ecart = {0: -2, 6: -1}.get(jour, 5 - jour)
+            dd = date_pub + dt.timedelta(days=ecart)
+            return dd.isoformat(), "M", f"jour relatif ({m[0]})"
         if m:
             target = JOURS.index(m[1].lower())
             delta = (date_pub.weekday() - target) % 7
@@ -350,38 +517,79 @@ def cle_commune(nom):
     return re.sub(r"\s+", " ", s).strip()
 
 
+# Prénoms et mots courants qui sont aussi des noms de communes (clés
+# sans accents) : retenus comme lieu seulement derrière une tournure
+# forte (« à Marie », « maire de Saône »), jamais sur une simple
+# mention (« de Dieudonné », « la Saône »). Liste reprise par le rapport
+# communes_a_verifier.
+NOMS_AMBIGUS = {
+    "marie", "francois", "dieudonne", "pierre", "laurent", "vincent",
+    "thomas", "martin", "germain", "saone", "loire", "seine", "la marche",
+    "nay", "carly", "baden", "montreux",
+}
+# un homonyme non départagé par le texte est choisi s'il est au moins
+# RATIO_POPULATION fois plus peuplé que le suivant
+RATIO_POPULATION = 5
+
+
+# commune secondaire : score minimal (« à X » dans le texte vaut 4,
+# « de X » 2,5) et part minimale du score de la commune principale
+SCORE_COMMUNE_SECONDAIRE = 3.0
+# lieu présent dans l'URL de l'article (souvent la bonne commune :
+# « /fougeres_35115/ », « ...-a-grenoble-... »)
+BONUS_URL = 3.0
+PART_COMMUNE_SECONDAIRE = 0.5
+
+
+def departement_insee(code):
+    """Département d'un code INSEE (3 caractères outre-mer, 2 sinon)."""
+    code = code or ""
+    return code[:3] if code.startswith("97") else code[:2]
+
+
 class ReferentielCommunes:
     """Communes reconnues par l'extraction.
 
-    lignes : [(id, code_insee, nom)] de la table communes (peut être
-    vide : seules les communes embarquées sont alors reconnues, sans
-    identifiant). Le département d'une commune est déduit de son code
-    INSEE (2 premiers caractères, 3 pour l'outre-mer) et sert à
-    départager les homonymes quand le texte cite un département."""
+    lignes : [(id, code_insee, nom)] ou [(id, code_insee, nom,
+    population)] de la table communes (peut être vide : seules les
+    communes embarquées sont alors reconnues, sans identifiant). Le
+    département d'une commune est déduit de son code INSEE (2 premiers
+    caractères, 3 pour l'outre-mer) ; département et population servent
+    à départager les homonymes (voir identifiants)."""
 
     def __init__(self, lignes=()):
         embarquees = {n.replace("_", " ") for n in COMMUNES_FR.split()}
         self.repli = {sans_accents(n).lower(): n for n in embarquees}
         self.fr = dict(self.repli)
-        self.ids = defaultdict(list)      # clé -> [(id, code, département)]
-        for ident, code, nom in lignes:
+        # clé -> [(id, code, département, population ou None)]
+        self.ids = defaultdict(list)
+        for ligne in lignes:
+            ident, code, nom = ligne[:3]
+            population = ligne[3] if len(ligne) > 3 else None
             if not nom:
                 continue
             self.fr.setdefault(sans_accents(nom).lower(), nom)
             code = code or ""
-            dep = code[:3] if code.startswith("97") else code[:2]
-            self.ids[cle_commune(nom)].append((ident, code, dep))
+            self.ids[cle_commune(nom)].append(
+                (ident, code, departement_insee(code), population))
         self.etr = {sans_accents(k).lower(): (k, v)
                     for k, v in VILLES_ETRANGERES.items()}
 
     @classmethod
     def depuis_base(cls, conn):
-        return cls(conn.execute("SELECT id, code_insee, nom FROM communes"))
+        """Référentiel de la table communes ; population lue si la
+        colonne existe (schéma v18)."""
+        population = ("population" if "population" in BASE.colonnes(conn, "communes")
+                      else "NULL")
+        return cls(conn.execute(
+            f"SELECT id, code_insee, nom, {population} FROM communes"))
 
-    def lookup(self, name, repli=False):
+    def lookup(self, name, repli=False, prefixe=True):
         """(nom canonique, pays) si le nom est une commune connue ;
         repli=True : seulement les communes embarquées (évite de
-        prendre un mot courant pour une petite commune homonyme)."""
+        prendre un mot courant pour une petite commune homonyme) ;
+        prefixe=False : pas de début de nom (« West » n'est pas
+        West-Cappel), réservé aux tournures fortes (« à Sablé »)."""
         table = self.repli if repli else self.fr
         k = sans_accents(name).lower()
         if k in table:
@@ -391,32 +599,107 @@ class ReferentielCommunes:
         k2 = re.sub(r"^(le|la|les|l')\s?", "", k)  # « à La Rochelle »
         if k2 in table:
             return table[k2], "France"
+        if not prefixe:
+            return None, None
         pref = [v for kk, v in table.items() if kk.startswith(k + "-")]
         if len(pref) == 1 and len(k) >= 4:  # « Sablé » -> Sablé-sur-Sarthe
             return pref[0], "France"
         return None, None
 
-    def identifiants(self, nom, territoire=""):
-        """([id de la table communes], note). Homonymes : départagés
-        par un département cité (« Isère (38) ») ; sinon tous gardés
-        avec une note (la relecture tranchera)."""
+    def departements(self, nom):
+        """Départements des communes de ce nom (un seul : pas d'homonyme)."""
+        return {d for _, _, d, _ in self.ids.get(cle_commune(nom), [])}
+
+    def departement_retenu(self, nom, territoire=""):
+        """Départements de la commune une fois les homonymes départagés
+        (département cité, population) : un seul si la commune est
+        identifiée (« Castres » -> {"81"}), sinon tous ceux de ce nom."""
+        ids, _ = self.identifiants(nom, territoire)
+        if len(ids) == 1:
+            return {d for i, _, d, _ in self.ids.get(cle_commune(nom), [])
+                    if i == ids[0]}
+        return self.departements(nom)
+
+    def identifiants(self, nom, territoire="", departements_cas=()):
+        """([id de la table communes], note). Homonymes départagés, dans
+        l'ordre, par :
+          1. un département cité dans le texte (« Isère (38) ») ;
+          2. le département des autres communes du cas (Castres avec
+             Albi : celle du Tarn) ;
+          3. la population : la plus peuplée si elle l'est au moins
+             RATIO_POPULATION fois plus que la suivante (population
+             connue : schéma v18, import d'un fichier qui la donne).
+        Sinon tous gardés avec une note (la relecture tranchera)."""
         lst = self.ids.get(cle_commune(nom), [])
         if len(lst) <= 1:
-            return [i for i, _, _ in lst], ""
-        deps = set(re.findall(r"\((\w{2,3})\)", territoire or ""))
-        retenus = [i for i, _, d in lst if d in deps]
-        if len(retenus) == 1:
-            return retenus, ""
-        return [i for i, _, _ in lst], "homonymes : " + ", ".join(
-            c for _, c, _ in lst[:6])
+            return [i for i, *_ in lst], ""
+        for deps, raison in (
+                (set(re.findall(r"\((\w{2,3})\)", territoire or "")), ""),
+                (set(departements_cas), "département des autres lieux du cas")):
+            retenus = [(i, c) for i, c, d, _ in lst if d in deps]
+            if len(retenus) == 1:
+                return [retenus[0][0]], (f"homonymes : {retenus[0][1]} "
+                                         f"retenue ({raison})" if raison else "")
+        par_population = sorted(lst, key=lambda x: -(x[3] or 0))
+        premiere, seconde = par_population[0][3] or 0, par_population[1][3] or 0
+        if premiere and premiere >= RATIO_POPULATION * max(seconde, 1):
+            return [par_population[0][0]], (
+                f"homonymes : {par_population[0][1]} retenue (la plus peuplée)")
+        return [i for i, *_ in lst], "homonymes : " + ", ".join(
+            c for _, c, _, _ in lst[:6])
 
 
-def extraire_commune(titre, texte, communes, mode_url=False):
+def extraire_commune(titre, texte, communes, mode_url=False, url=""):
     """Lieu principal de l'article -> (commune, pays, confiance, trois
     meilleures candidates « A;B;C »). Indices par force décroissante :
     « maire de X », dateline « X : ... », « à X », simple mention d'une
     grande commune connue. mode_url : texte tiré de l'URL (minuscules).
     Retourne quatre chaînes vides si rien n'est trouvé."""
+    scores, info = candidats_commune(titre, texte, communes, mode_url, url)
+    if not scores:
+        return "", "", "", ""
+    best = max(scores, key=scores.get)
+    s = scores[best]
+    conf = "H" if s >= 6 and info[best] != "?" else ("M" if s >= 3 else "F")
+    pays = info[best] if info[best] != "?" else ""
+    return best, pays or "", conf, ";".join(sorted(scores, key=scores.get, reverse=True)[:3])
+
+
+# Lieu d'une institution, pas du cas : « tribunal administratif de
+# Nîmes », « cour d'appel de Lyon », « préfecture de police de Paris ».
+# Testé sur le texte qui précède « de X » / « à X ».
+INSTITUTION_AVANT = re.compile(
+    r"(?:tribunal(?: administratif| judiciaire| correctionnel| de grande instance)?"
+    r"|cour(?: administrative)? d'appel|cour d'assises|parquet|procureure?"
+    r"(?: de la République)?|pr[ée]fecture de police|barreau|juridiction)"
+    r"\s+(?:de\s+|d'|du\s+)?$", re.I)
+# Énumération après un lieu fort : « à Chartres, Caen et Tours »
+SUITE_ENUMERATION = re.compile(rf"\s*(?:,|\bet\b|\bou\b)\s*({NOM_PROPRE})")
+
+
+def mots_url(url):
+    """Mots du chemin d'une URL, minuscules sans accents, entourés
+    d'espaces (« /fougeres_35115/ » -> « fougeres ») ; vide pour un lien
+    Google actualités (chemin codé, sans mots)."""
+    if not url or "news.google." in url:
+        return ""
+    chemin = re.sub(r"^https?://[^/]+", "", url).split("?")[0]
+    return " " + " ".join(re.findall(r"[a-z]+", sans_accents(chemin).lower())) + " "
+
+
+def candidats_commune(titre, texte, communes, mode_url=False, url=""):
+    """({lieu: score}, {lieu: pays}) : lieux candidats et force de leurs
+    indices (voir extraire_commune).
+      * un nom ambigu (NOMS_AMBIGUS : prénom, rivière...) ou un début
+        de nom (« Sablé ») ne compte que derrière une tournure forte
+        (« à X », « maire de X », dateline) ;
+      * le lieu d'une institution (« tribunal administratif de
+        Nîmes ») ne compte pas ;
+      * une tournure forte vaut pour toute l'énumération qui suit
+        (« à Chartres, Caen et Tours ») ;
+      * bonus si le lieu est aussi dans l'URL de l'article ;
+      * un nom qui est le début d'un autre candidat (« Bagnols » et
+        « Bagnols-sur-Cèze ») lui est rattaché."""
     scores = defaultdict(float)
     info = {}
     if mode_url:  # texte d'URL en minuscules : recherche directe dans le référentiel
@@ -426,8 +709,11 @@ def extraire_commune(titre, texte, communes, mode_url=False):
                 scores[v] += 3 + (1 if re.search(rf"\b(?:a|mairie d?e?|ville d?e?|maire d?e?)\s{re.escape(k.replace('-', ' '))}\b", low) else 0)
                 info[v] = "France"
     strong_pats = [
-        (rf"\b(?:mairie|maire|ville|commune|municipalit[ée]|agglom[ée]ration|agglo|m[ée]tropole)\s+(?:(?:RN|LR|PS|UDR|LFI|EELV|DVD)\s+|d'extr[êe]me droite\s+)?(?:de\s+|d'|du\s+)({NOM_PROPRE})", 4),
+        (rf"\b(?:mairies?|maires?|villes?|communes?|municipalit[ée]s?|agglom[ée]ration|agglo|m[ée]tropole)\s+(?:(?:RN|LR|PS|UDR|LFI|EELV|DVD)\s+|d'extr[êe]me droite\s+)?(?:de\s+|d'|du\s+)({NOM_PROPRE})", 4),
         (rf"^({NOM_PROPRE})\s*[.|:]\s", 3),  # dateline « Dijon. … », « Castres : … »
+        # lieu d'une structure : « l'association Trans Musicales de
+        # Rennes », « le Théâtre antique d'Orange », « festival d'Avignon »
+        (rf"\b(?i:{TYPES_STRUCTURE})\s+(?:[\w’'-]+\s+){{0,3}}?(?:de\s+|d['’])({NOM_PROPRE})", 3),
         (rf"^({NOM_PROPRE})\s+(?:{VERBES_ACTION})", 2.9),  # « Besançon censure… » (accepté seulement si commune connue)
         (rf"\b(?:à|au)\s+({NOM_PROPRE})", 2),
         (rf"\bprès de\s+({NOM_PROPRE})", 1.5),
@@ -436,30 +722,56 @@ def extraire_commune(titre, texte, communes, mode_url=False):
     for src, w_src in ((titre, 1.5), (texte, 1.0)):
         for pat, w in strong_pats:
             for m in re.finditer(pat, src):
-                raw = m.group(1).strip(" '")
-                raw = re.sub(r"'s$", "", raw)
-                if raw in STOP_LIEUX or len(raw) < 3:
-                    continue
-                name, pays = communes.lookup(raw)
-                if name:
-                    scores[name] += w * w_src + 2 + (1 if src is titre else 0)
-                    info[name] = pays
-                elif w >= 3:  # inconnu du référentiel mais indice fort (maire de X, dateline)
-                    scores[raw] += w * w_src * 0.6
-                    info[raw] = "?"
+                if INSTITUTION_AVANT.search(src[max(0, m.start() - 60):m.start(1)]):
+                    continue          # « tribunal administratif de Nîmes »
+                noms_trouves = [m.group(1)]
+                if w >= 2:            # « à Chartres, Caen et Tours »
+                    fin = m.end(1)
+                    while (suite := SUITE_ENUMERATION.match(src, fin)):
+                        noms_trouves.append(suite.group(1))
+                        fin = suite.end(1)
+                for brut in noms_trouves:
+                    raw = re.sub(r"'s$", "", brut.strip(" '"))
+                    if raw in STOP_LIEUX or len(raw) < 3:
+                        continue
+                    name, pays = communes.lookup(raw, prefixe=w >= 2)
+                    if name and w < 2 and sans_accents(name).lower() in NOMS_AMBIGUS:
+                        continue      # « de Dieudonné », « la Saône » : pas un lieu
+                    if name:
+                        scores[name] += w * w_src + 2 + (1 if src is titre else 0)
+                        info[name] = pays
+                    elif w >= 3 and brut is m.group(1):
+                        # inconnu du référentiel mais indice fort (maire de X, dateline)
+                        scores[raw] += w * w_src * 0.6
+                        info[raw] = "?"
     if not scores:  # repli : toute mention d'une grande commune connue
-        for tok in set(re.findall(NOM_PROPRE, titre + " " + texte)):
-            name, pays = communes.lookup(tok, repli=True)
-            if name and tok not in STOP_LIEUX:
+        tout = titre + " " + texte
+        vus = set()
+        for m in re.finditer(NOM_PROPRE, tout):
+            tok = m.group(0)
+            if tok in vus or INSTITUTION_AVANT.search(tout[max(0, m.start() - 60):m.start()]):
+                continue      # « tribunal administratif de Nîmes » : pas le lieu
+            vus.add(tok)
+            name, pays = communes.lookup(tok, repli=True, prefixe=False)
+            if (name and tok not in STOP_LIEUX
+                    and sans_accents(name).lower() not in NOMS_AMBIGUS):
                 scores[name] += 1
                 info[name] = pays
-    if not scores:
-        return "", "", "", ""
-    best = max(scores, key=scores.get)
-    s = scores[best]
-    conf = "H" if s >= 6 and info[best] != "?" else ("M" if s >= 3 else "F")
-    pays = info[best] if info[best] != "?" else ""
-    return best, pays or "", conf, ";".join(sorted(scores, key=scores.get, reverse=True)[:3])
+    # « Bagnols » rattaché à « Bagnols-sur-Cèze » s'ils sont tous deux candidats
+    cles = {nom: cle_commune(nom) for nom in scores}
+    for court in sorted(scores, key=lambda n: len(cles[n])):
+        longs = [n for n in scores if n != court
+                 and cles[n].startswith(cles[court] + " ")]
+        if len(longs) == 1:
+            scores[longs[0]] += scores.pop(court)
+            info.pop(court, None)
+    # lieu présent dans l'URL de l'article : bonus
+    dans_url = mots_url(url) if not mode_url else ""
+    if dans_url:
+        for nom in scores:
+            if f" {cle_commune(nom)} " in dans_url:
+                scores[nom] += BONUS_URL
+    return scores, info
 
 
 def cite_departement(texte):
@@ -683,19 +995,91 @@ def construire_titre(type_entrave, cible, oeuvre, commune, titre_article):
     return nettoyer_titre(titre_article), "F"
 
 
+def _mots_comparables(texte):
+    """Mots d'un texte pour le comparer à un titre : sans le nom du
+    média en fin (« Titre - Le Monde »), sans accents ni ponctuation,
+    en minuscules."""
+    texte = sans_accents(nettoyer_titre(texte or "")).lower()
+    return re.findall(r"[a-z0-9]+", texte)
+
+
+def fait_partie_du_titre(phrase, titre):
+    """True si la phrase n'est qu'un morceau du titre (au moins 2 mots,
+    à la suite dans le titre) : un titre coupé en plusieurs « phrases »
+    par des points de suspension ou un point d'exclamation."""
+    mots_p, mots_t = _mots_comparables(phrase), _mots_comparables(titre)
+    if len(mots_p) < 2 or len(mots_p) >= len(mots_t):
+        return False
+    return f" {' '.join(mots_p)} " in f" {' '.join(mots_t)} "
+
+
+def meme_que_titre(phrase, titre):
+    """True si la phrase ne fait que répéter le titre : mêmes mots
+    après nettoyage (voir _mots_comparables), ou titre contenu dans la
+    phrase (titre suivi du nom du média, « Titre Le Monde », comme dans
+    les résumés Google actualités), ou au moins 80 % de mots communs
+    pour des longueurs proches."""
+    mots_p, mots_t = _mots_comparables(phrase), _mots_comparables(titre)
+    if not mots_p or not mots_t:
+        return False
+    if mots_p == mots_t:
+        return True
+    texte_p, texte_t = " ".join(mots_p), " ".join(mots_t)
+    if texte_t in texte_p and len(mots_p) <= len(mots_t) + 6:
+        return True
+    communs = len(set(mots_p) & set(mots_t))
+    return (communs >= 0.8 * max(len(set(mots_p)), len(set(mots_t)))
+            and len(mots_t) >= 4)
+
+
+def retirer_titre_en_tete(phrase, titre):
+    """Phrase sans le titre qu'elle répète au début (« Titre. Suite... »,
+    « Titre Suite... » quand le texte colle le titre et la suite sans
+    fin de phrase) : le texte qui suit le titre, débarrassé de la
+    ponctuation de liaison ; la phrase telle quelle si elle ne commence
+    pas par le titre (mots comparés comme dans meme_que_titre)."""
+    mots_t = _mots_comparables(titre)
+    if not mots_t:
+        return phrase
+    trouves = 0
+    for m in re.finditer(r"[A-Za-zÀ-ÿ0-9]+", phrase):
+        mots_m = _mots_comparables(m.group(0))
+        if not mots_m:
+            continue
+        if mots_m[0] != mots_t[trouves]:
+            return phrase
+        trouves += 1
+        if trouves == len(mots_t):
+            reste = phrase[m.end():].lstrip(" \t\"'»«”“.:;,!?…-–—|")
+            return reste or phrase
+    return phrase
+
+
 def construire_description(titre, texte, phrases_action):
     """Description courte (450 caractères au plus) : phrases qui
-    contiennent une action d'entrave (phrases_action), sinon première phrase."""
+    contiennent une action d'entrave (phrases_action), sinon première
+    phrase du texte. Une phrase qui ne fait que répéter le titre
+    (meme_que_titre : nom du média en fin, ponctuation, accents
+    ignorés) n'est jamais retenue : la description est vide plutôt
+    qu'une copie du titre ; une phrase qui commence par le titre perd
+    ce début (retirer_titre_en_tete)."""
     picks = []
     for s in phrases_action:
-        if s not in picks and s.lower() != titre.lower():
+        # copie du titre (« Titre - Média » compris) ou morceau du titre :
+        # écartée ; sinon le titre répété en tête est retiré
+        if meme_que_titre(s, titre) or fait_partie_du_titre(s, titre):
+            continue
+        s = retirer_titre_en_tete(s, titre)
+        if s not in picks:
             picks.append(s)
         if len(" ".join(picks)) > 300:
             break
     if picks:
         return " ".join(picks)[:450], "M"
-    first = phrases(texte)[:1]
-    return (first[0] if first else titre)[:450], "F"
+    for phrase in phrases(texte):
+        if not (meme_que_titre(phrase, titre) or fait_partie_du_titre(phrase, titre)):
+            return retirer_titre_en_tete(phrase, titre)[:450], "F"
+    return "", ""
 
 
 DEMANDE = r"(?:demande\w*|r[ée]clam\w*|exig\w*|veu\w+ faire|appel\w* [àa])\s+(?:l'|l |d'|au chanteur d'|[àa] [^.]{0,30}d')?(?:annul|interdi|d[ée]programm)\w*"
@@ -727,13 +1111,24 @@ LONGUEUR_DESCRIPTION = 450
 
 def preparer(cible_type, titre, corps, url=None):
     """(titre nettoyé, texte, origine du texte, mode URL) ; le résumé
-    d'une pre_source qui ne fait que répéter le titre est ignoré ; une
-    source sans texte est lue dans les mots de son URL."""
+    d'une pre_source qui commence par le titre est ignoré (résumé Google :
+    le titre, puis les titres d'autres articles) ; le texte d'une source
+    qui commence par le titre (sous-titre égal au titre, titre repris en
+    tête de page) perd seulement ce début, jamais tout le texte ; une
+    source sans texte est lue dans les mots de son URL ; les textes de
+    page qui ne sont pas l'article sont retirés (`retirer_textes_parasites`)."""
     titre = normaliser_texte(titre)
-    corps = normaliser_texte(corps)
+    corps = retirer_textes_parasites(normaliser_texte(corps))
     if corps and titre and sans_accents(corps.lower()).startswith(
             sans_accents(nettoyer_titre(titre).lower())[:60]):
-        corps = ""
+        if cible_type == "source":
+            reste = retirer_titre_en_tete(corps, nettoyer_titre(titre))
+            if reste != corps and len(_mots_comparables(reste)) <= 6:
+                corps = ""          # le titre suivi du seul nom du média
+            else:
+                corps = reste
+        else:
+            corps = ""
     origine = "titre + texte" if corps else "titre seul"
     mode_url = False
     if cible_type == "source" and not corps:
@@ -776,25 +1171,56 @@ def extraire(cible_type, titre, corps, date_publication=None, url=None,
     d, c, o = extraire_date(full, phrases_action, date_pub)
     champs["date_cas"] = (d, c, o)
 
-    # communes : principale + candidates du référentiel citées
-    com, pays, conf_com, alt = extraire_commune(title_c, texte, communes, mode_url)
+    # communes : principale + candidates secondaires assez solides
+    com, pays, conf_com, alt = extraire_commune(title_c, texte, communes, mode_url, url)
+    scores_lieux, _ = candidats_commune(title_c, texte, communes, mode_url, url)
     terr = extraire_territoire(full)
     if not pays:
         mp = re.search(r"\b(" + "|".join(map(re.escape, PAYS)) + r")\b", full)
         pays = (mp.group(1).replace("Floride", "États-Unis")
                 .replace("Ontario", "Canada") if mp
                 else ("France" if terr else ""))
+    # une commune secondaire n'est gardée que si son indice est assez
+    # fort (au moins « à X » dans le texte) et pas trop loin de la
+    # principale : les lieux simplement cités (« de Paris ») sont
+    # écartés ; hors du département de la principale, il faut en plus
+    # qu'elle soit dans le titre ou l'URL (Paris cité comme siège d'un
+    # ministère ou d'une société n'est pas un lieu du cas)
+    meilleur = scores_lieux.get(com, 0)
+    # département de la principale, homonymes départagés (Castres : 81,
+    # Valence : 26) : sinon le filtre ne s'appliquerait pas aux cas dont
+    # la commune principale a des homonymes
+    deps_principale = communes.departement_retenu(com, terr) if com else set()
+    dans_url = mots_url(url)
     noms = [com] if com else []
     for cand in (alt.split(";") if alt else []):
-        if (cand and cand != com and communes.lookup(cand)[1] == "France"
-                and cand in title_c + " " + texte):
-            noms.append(cand)
+        score = scores_lieux.get(cand, 0)
+        if not (cand and cand != com and communes.lookup(cand)[1] == "France"
+                and cand in title_c + " " + texte
+                and score >= SCORE_COMMUNE_SECONDAIRE
+                and score >= PART_COMMUNE_SECONDAIRE * meilleur):
+            continue
+        if (len(deps_principale) == 1
+                and not (communes.departements(cand) & deps_principale)
+                and cand not in title_c
+                and f" {cle_commune(cand)} " not in dans_url):
+            continue
+        noms.append(cand)
+    noms = noms[:3]
+    # départements des lieux sans homonyme : départagent les autres
+    deps_cas = set()
+    for nom in noms:
+        deps = communes.departements(nom)
+        if len(deps) == 1:
+            deps_cas |= deps
     liste_communes = []
-    for rang, nom in enumerate(noms[:3]):
+    for rang, nom in enumerate(noms):
         if communes.lookup(nom)[1] != "France":
             ids, note = [], "hors France"
         else:
-            ids, note = communes.identifiants(nom, terr)
+            autres = deps_cas - (communes.departements(nom)
+                                 if len(communes.departements(nom)) == 1 else set())
+            ids, note = communes.identifiants(nom, terr, autres)
         liste_communes.append({"nom": nom, "ids": ids, "note": note,
                                "confiance": conf_com if rang == 0 else "F"})
     champs["pays"] = (pays, "M" if pays else "", "")
@@ -853,7 +1279,10 @@ def extraire(cible_type, titre, corps, date_publication=None, url=None,
     champs["structure_ciblee_type"] = (ctype, cc if ctype else "", "")
     t, ct = construire_titre(te, cible, oeuvre[0], com, normaliser_texte(titre) or title_c)
     champs["titre"] = (t, ct, "")
-    desc, cd = construire_description(title_c, texte, phrases_action)
+    # description : jamais tirée des mots de l'URL (texte en minuscules,
+    # sans phrase) ; vide si la source n'a pas de texte
+    desc, cd = (("", "") if mode_url
+                else construire_description(title_c, texte, phrases_action))
     champs["description"] = (desc[:LONGUEUR_DESCRIPTION], cd, "")
 
     confiances = {k: champs[k][1] for k in CHAMPS_CAS if k in champs}

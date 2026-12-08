@@ -25,7 +25,6 @@ Usage :
 
 import argparse
 import os
-import sqlite3
 import sys
 import urllib.parse
 
@@ -35,8 +34,10 @@ import urllib.parse
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
+from commun.dates import date_sql, maintenant
 
 VERSION = "v1.0"
 
@@ -57,8 +58,7 @@ def resoudre_chemin_base(chemin):
 
 
 def verifier_base(conn, chemin):
-    tables = {t for (t,) in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table'")}
+    tables = BASE.tables(conn)
     if "fournisseur_source" not in tables:
         log(f"[REFUS] {chemin} : pas de table fournisseur_source "
             f"(schéma < v5). Lancez d'abord : uv run python src/data_ref/maj_base.py "
@@ -103,8 +103,8 @@ def creer_ou_completer(conn, nom, domaine, type_, categorie):
         cur = conn.execute(
             "INSERT INTO fournisseur_source "
             "(nom, type, domaine_principal, categorie, date_maj_utc) "
-            "VALUES (?, ?, ?, ?, datetime('now'))",
-            (nom, type_, domaine, categorie))
+            "VALUES (?, ?, ?, ?, ?)",
+            (nom, type_, domaine, categorie, date_sql(maintenant())))
         conn.commit()
         return cur.lastrowid, "créé"
     champs = []
@@ -123,10 +123,10 @@ def creer_ou_completer(conn, nom, domaine, type_, categorie):
         champs.append("categorie = ?")
         valeurs.append(categorie)
     if champs:
-        valeurs.append(existant)
+        valeurs += [date_sql(maintenant()), existant]
         conn.execute("UPDATE fournisseur_source SET "
                      + ", ".join(champs)
-                     + ", date_maj_utc = datetime('now') "
+                     + ", date_maj_utc = ? "
                      "WHERE id = ?", valeurs)
         conn.commit()
         return existant, "complété"
@@ -202,9 +202,7 @@ def main():
     if os.path.abspath(chemin) != os.path.abspath(args.db):
         log(f"[INFO] base résolue : {os.path.abspath(chemin)}")
 
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     verifier_base(conn, chemin)
 
     log(f"[FOURNISSEUR] {args.nom} sur {chemin}")

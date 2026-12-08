@@ -14,11 +14,15 @@ l'attente (attendre_entre_passages). Les touches s et u demandent une
 saisie : l'écoute clavier est arrêtée le temps de la saisie, puis
 relancée."""
 
+import os
 import sys
 import threading
 import time
 from datetime import datetime
 
+from commun import base as BASE
+from commun import chemins as CHEMINS
+from data_ref import sauvegarder_base as SAUVEGARDE
 from polling.base import sauver_etat
 from polling.clavier import ecouter_clavier, vider_tampon_entree
 from polling.outils import log
@@ -193,7 +197,7 @@ class BouclePolling:
                 nb_ok, nb_err = rattraper_scraping(self.conn, self.etat,
                                                    limite=nb_scrap,
                                                    media_filtre=self.args.media)
-                self.conn.commit()
+                BASE.valider(self.conn)
                 log(f"  [SCRAPING À LA DEMANDE] {nb_ok} page(s) scrapée(s), "
                     f"{nb_err} en erreur")
             except Exception as exc:  # noqa: BLE001 (erreur tracée, la boucle du poller continue)
@@ -215,7 +219,7 @@ class BouclePolling:
             try:
                 scraper_urls_directes(self.conn, urls_saisies,
                                       media=self.args.media, etat=self.etat)
-                self.conn.commit()
+                BASE.valider(self.conn)
             except Exception as exc:  # noqa: BLE001 (erreur tracée, la boucle du poller continue)
                 log(f"  [ERREUR URLS] {type(exc).__name__}: {exc}",
                     file=sys.stderr)
@@ -251,7 +255,7 @@ class BouclePolling:
                                limite=self.cfg_rattrapage.get("pages_par_lot", 10),
                                media_filtre=self.args.media, enrichissement=False,
                                echeance=echeance, arreter=self.touche_en_attente)
-            self.conn.commit()
+            BASE.valider(self.conn)
             sauver_etat(self.chemin_etat, self.etat)
         except Exception as exc:  # noqa: BLE001 (erreur tracée, la boucle du poller continue)
             log(f"  [ERREUR RATTRAPAGE] {type(exc).__name__}: {exc} : "
@@ -355,6 +359,34 @@ class BouclePolling:
             return True
         return False
 
+    def sauvegarde_quotidienne(self):
+        """Copie de la base si la dernière a plus de
+        [sauvegarde].intervalle_heures (config/poller.toml ;
+        data_ref/sauvegarder_base.py). Un échec est tracé et n'arrête
+        pas le poller."""
+        reglage = CONFIG.get("sauvegarde", {})
+        if not reglage.get("activer", True):
+            return
+        chemin, existe, _ = CHEMINS.resoudre_chemin_base(CONFIG.get("db"))
+        dossier = reglage.get("dossier") or None
+        if dossier and not os.path.isabs(dossier):
+            dossier = os.path.join(CHEMINS.RACINE, dossier)
+        try:
+            if existe and SAUVEGARDE.sauvegarde_due(
+                    chemin, dossier, reglage.get("intervalle_heures", 24)):
+                BASE.valider(self.conn)
+                SAUVEGARDE.sauvegarder(
+                    chemin, dossier,
+                    garder_jours=reglage.get("garder_jours", SAUVEGARDE.GARDER_JOURS),
+                    garder_semaines=reglage.get("garder_semaines",
+                                                SAUVEGARDE.GARDER_SEMAINES),
+                    retention_max_jours=reglage.get("retention_max_jours",
+                                                    SAUVEGARDE.RETENTION_MAX_JOURS),
+                    log=log)
+        except Exception as exc:  # noqa: BLE001 (sauvegarde en échec tracée, le poller continue)
+            log(f"  [ERREUR SAUVEGARDE] {type(exc).__name__}: {exc}",
+                file=sys.stderr)
+
     def executer(self):
         """Boucle principale, jusqu'à l'arrêt ; ferme la connexion."""
         args = self.args
@@ -400,6 +432,7 @@ class BouclePolling:
                 except Exception:  # noqa: BLE001 (erreur tracée, la boucle du poller continue)
                     pass   # le passage a tracé l'erreur et annulé
                 sauver_etat(self.chemin_etat, self.etat)
+                self.sauvegarde_quotidienne()
                 # nouvelles pages possibles : le rattrapage reprend
                 # pendant l'attente qui suit
                 self.file_vide = False
@@ -409,7 +442,7 @@ class BouclePolling:
         except KeyboardInterrupt:
             log("\nArrêt demandé (Ctrl+C) : commit de ce qui est fait...")
             try:
-                self.conn.commit()
+                BASE.valider(self.conn)
                 sauver_etat(self.chemin_etat, self.etat)
                 log("Base et état sauvegardés. Les pre_sources du "
                     "passage interrompu, s'il y en a, seront redétectées "
@@ -421,7 +454,7 @@ class BouclePolling:
             self.arret_reseau.set()
             self.arret_clavier.set()
             try:
-                self.conn.commit()
+                BASE.valider(self.conn)
             except Exception:  # noqa: BLE001 (erreur tracée, la boucle du poller continue)
                 pass
             self.conn.close()

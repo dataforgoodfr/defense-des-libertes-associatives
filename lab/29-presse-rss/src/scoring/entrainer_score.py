@@ -82,7 +82,6 @@ import argparse
 import csv
 import json
 import os
-import sqlite3
 import sys
 from datetime import UTC, datetime
 
@@ -92,6 +91,7 @@ from datetime import UTC, datetime
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from scoring import score_detection as SD
@@ -146,7 +146,7 @@ def lire_base(chemin):
     """Articles de la base (pre_sources : titre + résumé ; sources :
     titre + sous-titre + texte), étiquetés par cas_flag_reel / cas_sma,
     avec leur dernier score de détection (« ancien »)."""
-    conn = sqlite3.connect(chemin)
+    conn = BASE.connecter(chemin)
     try:
         # ancien score = dernier score de détection de chaque cible
         # (modèle en service), pour comparer au nouveau modèle

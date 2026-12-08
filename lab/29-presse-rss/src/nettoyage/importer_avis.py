@@ -1,5 +1,5 @@
 """
-importer_avis.py v1.1 — reporter des validations humaines d'un fichier
+importer_avis.py v1.2 — reporter des validations humaines d'un fichier
 dans cas_flag_reel (et cas_sma)
 ======================================================================
 
@@ -14,17 +14,27 @@ leurs colonnes :
      avis ...         1 (cas) ou 0 (pas un cas) ; vide = ligne ignorée
      justification    lue seulement pour --sans-a-confirmer
 
-2. Export du rapport export_cas (une ligne par cas et par article), pour
-   reporter dans une base les validations d'une autre (base restaurée
-   depuis une sauvegarde plus ancienne, par exemple) :
+2. Export détaillé du rapport export_cas (export_cas_detail.csv ;
+   l'export simple export_cas.csv n'a pas les colonnes de validation),
+   pour reporter dans une base les
+   validations d'une autre (base restaurée depuis une sauvegarde plus
+   ancienne, par exemple). Les deux formats sont lus : une ligne par
+   article (exports d'avant le 08/12/2026) ou une ligne par cas, les
+   colonnes des articles portant alors une valeur par article séparées
+   par « | » (colonne nb_articles), dans le même ordre d'une colonne à
+   l'autre :
      pre_source_id, cas_flag_reel_pre_source -> pre_sources.cas_flag_reel
      source_id, cas_flag_reel_source         -> sources.cas_flag_reel
      source_id, cas_sma                      -> sources.cas_sma
      titre_article                            contrôle (voir ci-dessous)
    Les identifiants viennent de la base exportée : chaque article est
-   donc contrôlé par son titre. Si le titre de la base ne correspond ni
-   au titre de la pre_source ni à celui de la source reliée, l'article
-   est classé « titre différent » et n'est pas modifié. La validation
+   donc contrôlé par son titre. Si ni le titre de la pre_source ni celui
+   de la source reliée ne se retrouvent dans la cellule titre_article
+   de sa ligne (casse et espaces ignorés ; la cellule peut réunir les
+   titres de plusieurs articles), l'article est classé « titre
+   différent » et n'est pas modifié. Une ligne dont les colonnes
+   d'articles n'ont pas le même nombre de valeurs est écartée
+   (« ligne mal formée »). La validation
    du cas lui-même (cas_avere) n'est pas reportée : un cas recréé au
    rescorage reçoit un nouvel identifiant.
 
@@ -50,13 +60,12 @@ lignes « à confirmer » écartées.
 Usage :
   uv run python src/nettoyage/importer_avis.py output/priorites_avis.csv
   uv run python src/nettoyage/importer_avis.py output/priorites_avis.csv --appliquer
-  uv run python src/nettoyage/importer_avis.py output/export_cas.csv
+  uv run python src/nettoyage/importer_avis.py output/export_cas_detail.csv
 """
 
 import argparse
 import csv
 import os
-import sqlite3
 import sys
 
 # Lancement comme fichier (uv run python src/nettoyage/importer_avis.py) : le
@@ -65,10 +74,11 @@ import sys
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 
-VERSION = "v1.1"
+VERSION = "v1.2"
 
 # tables dont cas_flag_reel peut être renseigné depuis le fichier
 TABLES = ("sources", "pre_sources")
@@ -169,24 +179,49 @@ def _lire_relecture(chemin, sans_a_confirmer):
     return avis, anomalies
 
 
+# séparateur des valeurs d'articles dans une ligne par cas (export_cas)
+SEPARATEUR_ARTICLES = " | "
+
+
+def _articles_de_la_ligne(ligne):
+    """[{colonne: valeur}] : un dictionnaire par article de la ligne.
+    Ligne par article : un seul ; ligne par cas : les colonnes
+    d'identifiants et de validations sont découpées sur « | ». None si
+    elles n'ont pas toutes le même nombre de valeurs."""
+    colonnes = {"pre_source_id", "source_id", *COLONNES_EXPORT}
+    valeurs = {c: (ligne.get(c) or "").split(SEPARATEUR_ARTICLES) for c in colonnes}
+    nombre = max(len(v) for v in valeurs.values())
+    if any(len(v) != nombre for v in valeurs.values()):
+        return None
+    return [{c: valeurs[c][k].strip() for c in colonnes} for k in range(nombre)]
+
+
 def lire_export_cas(chemin):
     """Export du rapport export_cas : (avis, titres, anomalies)."""
-    anomalies = {"avis non reconnu": [], "avis contradictoires": []}
+    anomalies = {"avis non reconnu": [], "avis contradictoires": [],
+                 "ligne mal formée": []}
     par_article, titres = {}, {}
     with open(chemin, encoding="utf-8-sig", newline="") as f:
         for n, ligne in enumerate(csv.DictReader(f, delimiter=";"), start=2):
-            for colonne_fichier, (table, col_id, colonne) in COLONNES_EXPORT.items():
-                valeur = (ligne.get(colonne_fichier) or "").strip()
-                ident = (ligne.get(col_id) or "").strip()
-                if not valeur or not ident:
-                    continue                    # pas de validation, pas d'article
-                if valeur not in ("0", "1") or not ident.isdigit():
-                    anomalies["avis non reconnu"].append(
-                        f"ligne {n} : {colonne_fichier} « {valeur} » (id {ident})")
-                    continue
-                par_article.setdefault((table, int(ident), colonne),
-                                       set()).add(int(valeur))
-                titres[(table, int(ident))] = ligne.get("titre_article") or ""
+            articles = _articles_de_la_ligne(ligne)
+            if articles is None:
+                anomalies["ligne mal formée"].append(
+                    f"ligne {n} (cas {ligne.get('cas_id', '?')}) : nombre de "
+                    "valeurs différent d'une colonne d'article à l'autre")
+                continue
+            for article in articles:
+                for colonne_fichier, (table, col_id, colonne) in COLONNES_EXPORT.items():
+                    valeur, ident = article[colonne_fichier], article[col_id]
+                    if not valeur or not ident:
+                        continue                # pas de validation, pas d'article
+                    if valeur not in ("0", "1") or not ident.isdigit():
+                        anomalies["avis non reconnu"].append(
+                            f"ligne {n} : {colonne_fichier} « {valeur} » (id {ident})")
+                        continue
+                    par_article.setdefault((table, int(ident), colonne),
+                                           set()).add(int(valeur))
+                    # contrôle : titres de tous les articles de la ligne
+                    titres[(table, int(ident))] = ligne.get("titre_article") or ""
     return _regrouper(par_article, anomalies), titres, anomalies
 
 
@@ -214,8 +249,10 @@ def classer(conn, avis, ecraser, titres=None):
     """Compare chaque avis à la base. Retourne {catégorie: [(table, id,
     colonne, ancienne valeur, avis)]} ; seules « à modifier » et, avec
     --ecraser, « déjà validé autrement » seront écrites. titres : titre
-    attendu de chaque article (export_cas) ; un titre qui ne correspond
-    pas classe l'article en « titre différent », jamais écrit."""
+    attendu de chaque article (export_cas : cellule titre_article de sa
+    ligne, qui peut réunir plusieurs titres) ; si aucun titre de
+    l'article en base n'y figure, l'article est classé « titre
+    différent », jamais écrit."""
     titres = titres or {}
     classes = {"à modifier": [], "déjà à la même valeur": [],
                "déjà validé autrement": [], "introuvable": [],
@@ -227,8 +264,9 @@ def classer(conn, avis, ecraser, titres=None):
         attendu = titres.get((table, ident))
         if ligne is None:
             classes["introuvable"].append((table, ident, colonne, None, valeur))
-        elif attendu and _normaliser_titre(attendu) not in titres_base(
-                conn, table, ident):
+        elif attendu and not any(
+                t in _normaliser_titre(attendu)
+                for t in titres_base(conn, table, ident)):
             classes["titre différent"].append(
                 (table, ident, colonne, ligne[0], valeur))
         elif ligne[0] is None:
@@ -287,8 +325,7 @@ def main():
         sys.exit(1)
 
     avis, titres, anomalies = lire_avis(args.fichier, args.sans_a_confirmer)
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     classes = classer(conn, avis, args.ecraser, titres)
 
     mode = "APPLICATION" if args.appliquer else "SIMULATION"
@@ -310,7 +347,8 @@ def main():
     for table, ident, colonne, _, _ in classes["titre différent"][:30]:
         log(f"      [TITRE DIFFÉRENT] {table} {ident} ({colonne}) : "
             f"« {titres.get((table, ident), '')[:70]} »")
-    for desc in anomalies["avis contradictoires"] + anomalies["avis non reconnu"]:
+    for desc in (anomalies["avis contradictoires"] + anomalies["avis non reconnu"]
+                 + anomalies.get("ligne mal formée", [])):
         log(f"      [ANOMALIE] {desc}")
 
     a_ecrire = classes["à modifier"]

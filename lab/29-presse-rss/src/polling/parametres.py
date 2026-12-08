@@ -6,7 +6,7 @@ import os
 from commun import chemins as CHEMINS
 from commun import reglages as REGLAGES
 
-VERSION = "v0.16.0"
+VERSION = "v0.17.3"
 UA = ("Mozilla/5.0 (compatible; RSSpoller-libertes-culturelles/2.0)")
 
 

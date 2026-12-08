@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""init_base.py v3.2 - création d'une base À NEUF (schéma v17)
+"""init_base.py v3.4 - création d'une base À NEUF (schéma v19)
 
 Crée la base avec TOUTES les tables du modèle, directement à la
 dernière version du schéma (SCHEMA ci-dessous, commenté table par
@@ -27,7 +27,6 @@ Usage :
 
 import argparse
 import os
-import sqlite3
 import sys
 from datetime import UTC
 
@@ -37,13 +36,14 @@ from datetime import UTC
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from data_ref.orientations import ORIENTATIONS
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 
-SCHEMA_CIBLE = 17
+SCHEMA_CIBLE = 19
 
 SCHEMA = """
 CREATE TABLE schema_version (version INTEGER PRIMARY KEY,
@@ -158,7 +158,10 @@ CREATE TABLE pre_sources (
 CREATE TABLE communes (
   id INTEGER PRIMARY KEY,
   code_insee TEXT UNIQUE,
-  nom TEXT NOT NULL
+  nom TEXT NOT NULL,
+  -- population municipale (si le fichier importé la donne) : départage
+  -- les homonymes non départagés par le texte (v18)
+  population INTEGER
 );
 CREATE INDEX idx_communes_nom ON communes(nom);
 
@@ -259,6 +262,37 @@ CREATE TABLE cas_communes (
   commune_id INTEGER NOT NULL REFERENCES communes(id),
   PRIMARY KEY (cas_id, commune_id)
 );
+
+CREATE TABLE cas_doublons (
+  -- paires de cas qui décrivent sans doute le même événement (v19) :
+  -- calculées par le rapport doublons_probables (rapports/doublons.py),
+  -- tranchées par une relecture humaine (avis) ; avis_auto est réservé
+  -- à une relecture automatique, jamais prise pour une décision
+  id INTEGER PRIMARY KEY,
+  cas_id_1 INTEGER NOT NULL REFERENCES cas(id) ON DELETE CASCADE,
+  cas_id_2 INTEGER NOT NULL REFERENCES cas(id) ON DELETE CASCADE,
+  groupe INTEGER,                    -- numéro de groupe au dernier calcul
+  cas_principal_propose INTEGER REFERENCES cas(id) ON DELETE SET NULL,
+  score INTEGER NOT NULL,            -- 0-100
+  indices TEXT,                      -- « libellé +points ; ... »
+  indices_json TEXT,                 -- [{"indice": ..., "points": ...}]
+  donnees_manquantes TEXT,           -- « commune, date » : champ absent d'un des cas
+  methode TEXT,                      -- version de la méthode de calcul
+  date_calcul_utc TEXT NOT NULL,
+  -- 0 : la paire n'est plus au seuil au dernier calcul (ligne et avis gardés)
+  au_seuil INTEGER NOT NULL DEFAULT 1 CHECK (au_seuil IN (0, 1)),
+  avis_auto TEXT CHECK (avis_auto IN ('doublon', 'différent', 'incertain')),
+  justification_auto TEXT,
+  moteur_avis_auto TEXT,
+  date_avis_auto_utc TEXT,
+  avis TEXT CHECK (avis IN ('doublon', 'différent', 'incertain')),
+  commentaire TEXT,
+  date_avis_utc TEXT,
+  CHECK (cas_id_1 < cas_id_2),
+  UNIQUE (cas_id_1, cas_id_2)
+);
+CREATE INDEX idx_cas_doublons_cas_2 ON cas_doublons(cas_id_2);
+CREATE INDEX idx_cas_doublons_avis ON cas_doublons(avis, au_seuil);
 
 CREATE TABLE cas_sources (
   cas_id INTEGER NOT NULL REFERENCES cas(id) ON DELETE CASCADE,
@@ -393,9 +427,8 @@ def log(*args, **kwargs):
 def creer(chemin):
     """Crée la base au chemin donné : SCHEMA complet, référentiel des
     orientations, versions 3 à SCHEMA_CIBLE dans schema_version."""
-    conn = sqlite3.connect(chemin)
+    conn = BASE.connecter(chemin)
     try:
-        conn.execute("PRAGMA foreign_keys = ON")
         conn.executescript(SCHEMA)
         for version in range(3, SCHEMA_CIBLE + 1):
             conn.execute(

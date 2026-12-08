@@ -25,7 +25,6 @@ Usage :
 
 import argparse
 import os
-import sqlite3
 import sys
 import urllib.parse
 
@@ -35,8 +34,10 @@ import urllib.parse
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
+from commun.dates import date_sql, maintenant
 
 VERSION = "v1.0"
 
@@ -72,8 +73,7 @@ def url_pour(requete):
 
 
 def verifier_base(conn, chemin):
-    tables = {t for (t,) in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table'")}
+    tables = BASE.tables(conn)
     if "fournisseur_source" not in tables:
         log(f"[REFUS] {chemin} : pas de table fournisseur_source "
             f"(schéma < v5). Lancez d'abord : uv run python src/data_ref/maj_base.py "
@@ -97,8 +97,8 @@ def ajouter_fournisseur_google(conn):
     cur = conn.execute(
         "INSERT INTO fournisseur_source "
         "(nom, type, domaine_principal, categorie, date_maj_utc) "
-        "VALUES ('Google', 'Agrégateur', 'news.google.com', "
-        "'Autre', datetime('now'))")
+        "VALUES ('Google', 'Agrégateur', 'news.google.com', 'Autre', ?)",
+        (date_sql(maintenant()),))
     conn.commit()
     return cur.lastrowid, True
 
@@ -169,9 +169,7 @@ def main():
     if os.path.abspath(chemin) != os.path.abspath(args.db):
         log(f"[INFO] base résolue : {os.path.abspath(chemin)}")
 
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     verifier_base(conn, chemin)
 
     if args.lister:

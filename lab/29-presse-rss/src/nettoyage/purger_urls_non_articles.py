@@ -31,7 +31,6 @@ Usage :
 
 import argparse
 import os
-import sqlite3
 import sys
 
 # Lancement comme fichier (uv run python src/nettoyage/purger_urls_non_articles.py) : le
@@ -40,6 +39,7 @@ import sys
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from commun import urls as URLS
@@ -65,8 +65,7 @@ def resoudre_chemin_base(chemin):
 
 
 def verifier_base(conn, chemin):
-    tables = {t for (t,) in conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table'")}
+    tables = BASE.tables(conn)
     if "pre_sources" not in tables:
         log(f"[REFUS] {chemin} : pas de table pre_sources "
             f"(schéma trop ancien). Lancez d'abord : "
@@ -163,9 +162,7 @@ def main():
     if os.path.abspath(chemin) != os.path.abspath(args.db):
         log(f"[INFO] base résolue : {os.path.abspath(chemin)}")
 
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA busy_timeout = 30000")
+    conn = BASE.connecter(chemin)
     verifier_base(conn, chemin)
 
     (ids_pre, ids_src, pre_bloquees, src_bloquees,

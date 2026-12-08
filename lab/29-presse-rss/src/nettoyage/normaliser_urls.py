@@ -45,7 +45,6 @@ Usage :
 import argparse
 import csv
 import os
-import sqlite3
 import sys
 from collections import defaultdict
 
@@ -55,6 +54,7 @@ from collections import defaultdict
 if not __package__:
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from commun import base as BASE
 from commun import chemins as CHEMINS
 from commun import journal as JOURNAL
 from commun import urls as URLS
@@ -86,8 +86,7 @@ def verifier_base(conn):
     for table, champ in (("pre_sources", "url_origine"),
                          ("pre_sources", "url_norm"),
                          ("sources", "url_norm")):
-        colonnes = {r[1] for r in conn.execute(
-            f"PRAGMA table_info({table})")}
+        colonnes = set(BASE.colonnes(conn, table))
         if champ not in colonnes:
             manquants.append(f"{table}.{champ}")
     return manquants
@@ -421,8 +420,7 @@ def main():
         log("[REFUS] base introuvable. Emplacements essayés : "
             + " ; ".join(os.path.abspath(c) for c in essais))
         sys.exit(1)
-    conn = sqlite3.connect(chemin, timeout=30)
-    conn.execute("PRAGMA foreign_keys = ON")
+    conn = BASE.connecter(chemin)
     manquants = verifier_base(conn)
     if manquants:
         log(f"[REFUS] {chemin} : colonnes absentes ({', '.join(manquants)})"

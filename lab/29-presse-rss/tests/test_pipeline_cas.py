@@ -294,6 +294,24 @@ class TestPollerScore(unittest.TestCase):
         self.assertEqual(FILE_SCRAPING.alterner_medias([(1, "A"), (2, "A")], lambda c: c[1]),
                          [(1, "A"), (2, "A")])
 
+    def test_urls_directes_reparties_par_site(self):
+        """--urls-fichier : une page par site à tour de rôle, le site le
+        plus chargé en premier, URL en double retirées."""
+        urls = ["https://www.a.fr/1", "https://www.a.fr/2", "https://a.fr/3",
+                "https://b.fr/1", "https://c.fr/1", "https://b.fr/2"]
+        self.assertEqual(FILE_SCRAPING.repartir_par_site(urls),
+                         ["https://www.a.fr/1", "https://b.fr/1", "https://c.fr/1",
+                          "https://www.a.fr/2", "https://b.fr/2", "https://a.fr/3"])
+        vues = []
+        ancien = FILE_SCRAPING.sources.scraper_vers_source
+        FILE_SCRAPING.sources.scraper_vers_source = (
+            lambda conn, url, **k: vues.append(url) or True)
+        try:
+            FILE_SCRAPING.scraper_urls_directes(self.conn, [*urls, "https://b.fr/1"])
+        finally:
+            FILE_SCRAPING.sources.scraper_vers_source = ancien
+        self.assertEqual(vues, FILE_SCRAPING.repartir_par_site(urls))
+
     def test_ecart_minimum_meme_site(self):
         attentes = []
         ancien = time.sleep
