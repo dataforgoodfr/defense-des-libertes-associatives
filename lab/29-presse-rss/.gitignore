@@ -1,0 +1,17 @@
+# Règles propres au travail 29-presse-rss, en plus du .gitignore de la
+# racine du dépôt (qui exclut toute donnée : *.csv, *.sql, *.db, data/…).
+# Ce fichier suit le dossier quand il est copié dans le dépôt Data for Good.
+
+# base, rapports et journaux créés par les scripts (voir README)
+data/
+output/
+monitoring/
+
+# requêtes SQL du travail : du code, sans aucune donnée (versionnées
+# malgré la règle *.sql de la racine)
+!src/rapports/*.sql
+
+# sorties d'essai de l'entraînement du score (écrites à côté du modèle)
+src/scoring/*_poids.csv
+src/scoring/*_simulation.csv
+src/scoring/modele_test*.json

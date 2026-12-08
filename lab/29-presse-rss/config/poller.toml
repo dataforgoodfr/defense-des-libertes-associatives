@@ -1,0 +1,142 @@
+# Réglages du poller (polling/poller.py).
+# Modifiables sans toucher au code ; pris en compte au lancement
+# suivant du poller. Les chemins (base, dossier monitoring/) ne sont pas
+# ici : ils sont fixés par commun/chemins.py (base : option --db).
+
+# minutes entre deux passages en boucle
+intervalle_minutes = 15
+
+[frequences]
+# Minutes minimales entre deux lectures d'un même flux, par type de flux
+# (0 = à chaque passage). Un passage a lieu toutes les intervalle_minutes
+# et ne lit que les flux arrivés à échéance (d'après flux.dernier_passage_utc),
+# avec une tolérance d'un demi-intervalle de passage. L'option --tous-flux
+# du poller ignore ces réglages. Voir polling/flux/frequences.py.
+# Recherches Google actualités : toutes les 4 h (moins de requêtes vers
+# Google, résultats peu renouvelés d'un quart d'heure à l'autre)
+google = 240
+rss = 0
+sitemap = 0
+
+[frequences.par_flux]
+# fréquence d'un flux particulier, par son id dans la table flux :
+# "12" = 60
+
+[reseau]
+# délai maximal d'une requête HTTP (secondes)
+timeout_http = 20
+# essais par requête, et pause entre deux essais (secondes)
+retries = 3
+delai_retry_s = 5
+# relectures, en fin de passage, des flux en échec, et pause avant
+# chaque relecture (secondes)
+nb_reprises_par_passage = 2
+delai_reprise_s = 30
+# flux lus en parallèle
+threads_max = 6
+
+[surveillance_reseau]
+# vérification de la connexion en tâche de fond : une alerte à chaque
+# changement d'état ; un passage est différé tant que le réseau est
+# coupé (au plus delai_report_s secondes d'attente par essai)
+activer = true
+intervalle_s = 60
+timeout_s = 5
+delai_report_s = 300
+url_sondes = [
+    "http://connectivitycheck.gstatic.com/generate_204",
+    "http://www.msftconnecttest.com/connecttest.txt",
+    "https://www.cloudflare.com/cdn-cgi/trace",
+]
+
+[scraping]
+# Scraping des pages des articles (vers la table sources).
+# File, dans l'ordre : articles PRIORITAIRES (pre_sources.prioritaire =
+# 1, cas possibles), pages À RE-SCRAPER (sources.a_rescraper = 1), puis
+# les articles pas encore scorés (score de détection coupé). Un article
+# écarté par le score n'est pas scrapé (ignorer_ecartees).
+activer = true
+# pages par passage avec --once, --scrape-en-attente et la touche « s »
+# (plafond commun aux trois groupes)
+nb_pages_par_passage = 20
+# pages par passage en boucle (0 = pas de scraping en boucle)
+pages_par_passage_en_boucle = 30
+# liste facultative de médias (nom exact de fournisseur_source) :
+# vide = tous les médias
+medias = []
+# pause aléatoire avant chaque page (secondes, politesse envers les sites)
+delai_avant_scrape_s_min = 1.0
+delai_avant_scrape_s_max = 3.0
+# écart minimum entre deux pages d'un même site (domaine de l'URL), en
+# plus de la pause ci-dessus ; la file alterne les médias pour que ce
+# délai joue rarement
+delai_min_meme_site_s = 20
+# échecs d'une page avant de l'abandonner
+max_echecs_avant_abandon = 5
+# URL jamais scrapées si elles contiennent l'un de ces motifs
+exclure_scrap_url_contient = ["replay-emissions", "/video-", "/podcasts/"]
+# pages déjà scrapées relues à chaque passage pour enrichir leur
+# contenu (contenu tronqué, paywall...), hors file prioritaire
+nb_rescrapes_enrichissement = 5
+# ordre des autres articles : "score" = meilleurs scores de détection
+# d'abord, médias alternés ; "roulement" = alternance des médias, plus
+# récents d'abord, sans tenir compte du score
+ordre = "score"
+# articles écartés par le score (sous le seuil de config/parametres.toml) :
+# jamais scrapés
+ignorer_ecartees = true
+
+[scraping.blocage]
+# Médias qui bloquent le scraping, évalués sur leurs dernières
+# tentatives (journal_scrapings) : au-delà du taux d'échec,
+# fournisseur_source.blocage_anti_bot reçoit « auto : ... » et leurs
+# pages sont reportées, sauf essais_par_jour page(s) d'essai par jour ;
+# un essai réussi lève le blocage. Une valeur saisie À LA MAIN dans
+# blocage_anti_bot (ne commençant pas par « auto ») n'est jamais
+# modifiée et ne bloque rien.
+activer = true
+fenetre_tentatives = 20
+min_tentatives = 10
+taux_echec_min = 0.8
+essais_par_jour = 1
+
+[scraping.rattrapage_entre_passages]
+# Pendant l'attente entre deux passages, les pages en attente sont
+# scrapées par lots, jusqu'à marge_avant_passage_s secondes du passage
+# suivant ; une touche du menu interrompt le lot (après la page en cours).
+activer = true
+pages_par_lot = 10
+marge_avant_passage_s = 120
+
+[google_news]
+# Résolution des liens de redirection news.google.com vers l'URL de
+# l'article (une lecture de page par article et une requête groupée par
+# flux et par passage). activer = false : les liens restent tels quels,
+# résolus plus tard par nettoyage/corriger_presources_google.py.
+activer = true
+delai_resolution_s = 0.5
+max_a_resoudre_par_passage = 60
+# domaine inconnu d'un article trouvé par Google : créer son
+# fournisseur (nom = domaine, catégorie Autre) plutôt que de laisser
+# l'article sous « Google »
+creer_medias = true
+
+[presse_etrangere]
+# Articles de la presse étrangère (média belge, suisse, canadien...)
+# ignorés dès la lecture du flux : ni pre_source, ni score, ni nouveau
+# média. Pour un flux Google actualités, le média annoncé par Google est
+# examiné AVANT la résolution du lien, puis l'URL finale. Règle et listes
+# (suffixes, domaines, noms de médias) : section [presse_etrangere] de
+# config/lexique_perimetre.toml. Un article qui passerait serait de toute
+# façon écarté au scoring (exclure_presse_etrangere de
+# config/parametres.toml).
+activer = true
+# types de flux filtrés : "google", "rss", "sitemap" ; par défaut Google
+# seul (les flux RSS et sitemaps sont choisis à la main)
+types_flux = ["google"]
+
+[nlp_scoring]
+# score de détection de chaque nouvel article et de chaque nouvelle
+# page (scoring/nlp_scoring.py) ; false (ou option --sans-nlp) : rien
+# n'est scoré pendant la collecte
+activer = true

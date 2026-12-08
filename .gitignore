@@ -1,9 +1,3 @@
-
-monitoring/
-data/
-output/
-
-
 # From https://github.com/github/gitignore/blob/main/Python.gitignore
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -185,3 +179,15 @@ data/
 *.dump
 *.db
 *.sqlite
+
+# ---- propre à ce dépôt (en plus des règles du dépôt Data for Good) ----
+# dossiers créés par les scripts de chaque travail (base, rapports,
+# journaux) : jamais versionnés, à tous les niveaux
+output/
+monitoring/
+# notes et essais locaux
+reflexions.txt
+resultats_*/
+_old/
+reference_data/
+.vscode/
