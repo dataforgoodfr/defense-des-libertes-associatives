@@ -20,14 +20,14 @@ Le serveur Next.js du site, hébergé sur Clever Cloud, interroge directement le
 
 - seul le serveur Next.js récupère les cas, et uniquement ceux au statut « Validé » ;
 - le jeton NocoDB est stocké uniquement sur le serveur Next.js et n'est jamais accessible depuis le front ;
-- les données affichées sont revalidées après un délai fixe (de l'ordre de 10 minutes) ou par un webhook NocoDB quand les données changent ;
+- les données récupérées depuis NocoDB sont mises en cache puis sont revalidées après un délai fixe (de l'ordre de 10 minutes) ou par un webhook NocoDB quand les données changent ;
 - pour retirer un cas en urgence, on change son statut dans NocoDB.
 
 L'équipe Front récupère ainsi directement les données dont elle a besoin. Le choix des champs exposés et leur mise en forme (auteurs, sources, secteurs, commune et coordonnées) lui reviennent et sortent du cadre de cet ADR.
 
 ## Options écartées
 
-- **Export des cas validés (job qui produit un fichier lu par le site)** : il demande un stockage, ajoute de la latence entre la validation d'un cas et sa publication, et impose un workflow supplémentaire inutile.
+- **Export des cas validés (job qui produit un fichier lu par le site)** : il demande un stockage, ajoute de la latence entre la validation d'un cas et sa publication, et impose un workflow supplémentaire.
 
 ## Conséquences
 
@@ -35,5 +35,3 @@ L'équipe Front récupère ainsi directement les données dont elle a besoin. Le
 - La règle « seuls les cas Validé » repose sur le code serveur de Next.js. Toute nouvelle route qui lit NocoDB doit appliquer ce filtre.
 - Le site dépend de la disponibilité de NocoDB.
 - La décision du 2026-10-02 (export à plat lu par le site) est abandonnée.
-
-Voir #42, #41 (stack du site public) et #43 (implémentation).
