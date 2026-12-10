@@ -1,0 +1,5 @@
+# données et traces du travail : jamais versionnées (dépôt public, voir lab/README.md)
+/inputs/
+/outputs/
+/cache/
+/logs/

@@ -1,0 +1,46 @@
+# Synthèse — où trouver les actes, par niveau et par type d'acte
+
+État au 09/12/2026, fin de l'itération 0. Détails :
+- `iteration-0-reconnaissance.md` : SCDL, et cas connus cherchés dans le SCDL ;
+- `iteration-0-sources-hors-scdl.md` : arrêtés, décisions du maire, commissions permanentes, essais de listage.
+
+Légende de la colonne « Fait » : **oui** = mesuré sur des données ; **essai** = quelques
+collectivités, scripts brouillons ; **recherche** = sites repérés, rien téléchargé ; **non** = pas
+encore regardé.
+
+## 1. Tableau de synthèse
+
+| Niveau | Type d'acte | Ce qu'il peut montrer | Où c'est publié | Fait | Résultat | Limites, difficultés | Pour aller plus loin |
+|---|---|---|---|---|---|---|---|
+| Communal | Délibération du conseil municipal | subvention votée, baissée ou retirée ; convention résiliée ; tarifs, mise à disposition | SCDL (data.gouv.fr, Mégalis, OpenDataSoft), site de la commune | **oui** : couverture du SCDL mesurée, 82 cas cherchés | 1 289 communes en SCDL (environ 3,7 %), dont 88 % bretonnes ; 12 communes de cas sur 36 publient ; aucun acte d'entrave trouvé, une subvention maintenue retrouvée | couverture faible hors Bretagne ; objets collectifs (« attribution de subventions ») qui ne nomment pas les bénéficiaires ; il faut le PDF pour les voir | garder le SCDL pour qualifier les cas trouvés par la presse ; lire les PDF des délibérations culture (itération 3) |
+| Communal | Arrêté du maire (police : interdiction, ordre public) | interdiction d'un spectacle, d'une manifestation | recueil des actes ou page « publication des actes » du site ; plateformes (publication-actes.fr, DematDOC) | **essai** : Toulouse, Vierzon | arrêtés listables par période ; un arrêté d'interdiction de spectacle trouvé à Toulouse (11/2023) ; rien pour les deux cas essayés | une source = un format ; un arrêté réglementaire doit être mis en ligne, mais pas toujours avec un index ; titres seuls à Toulouse | relevé quotidien Toulouse + publication-actes.fr (brouillons existants), filtré sur la police et la culture ; puis d'autres grandes villes |
+| Communal | Décision du maire (délégation du conseil, art. L.2122-22 du CGCT) | contrat de cession annulé, mise à disposition d'une salle retirée, convention non renouvelée, tarifs | moteur de recherche (Toulouse, un PDF par décision) ; ailleurs, « compte rendu des décisions » au conseil suivant | **essai** : Toulouse, Vierzon | Toulouse : 29 décisions en septembre 2023, titres lisibles ; Vierzon : décisions seulement dans un compte rendu scanné | souvent scannées (OCR nécessaire) ; publiées avec retard (au conseil suivant) ; une décision individuelle n'a pas à être mise en ligne | OCR des comptes rendus ; recherche plein texte de publication-actes.fr (OCR déjà fait côté plateforme) |
+| Communal | Courrier, annulation sans acte, simple pression | annulation par téléphone ou courrier, déprogrammation « pour raisons techniques » | nulle part | — | la plupart des annulations des cas n'ont laissé aucun acte publié | invisible dans les actes | presse (travail 29) ; procès-verbaux des conseils (questions de l'opposition) |
+| Intercommunal | Délibération (conseil, bureau) ; décision du président | subvention, gestion d'un équipement culturel (salle, festival) | SCDL (en Bretagne et Loire-Atlantique surtout), sites des intercommunalités | **oui** (SCDL), dans la recherche des cas | intercommunalités prises en compte quand leur nom contient celui de la commune ; aucun acte trouvé | rattacher une commune à son intercommunalité par le nom est approximatif | rattachement par la table Banatic des intercommunalités (SIREN du groupement) |
+| Départemental | Délibération de l'assemblée et de la commission permanente | attribution, baisse, retrait ou non-renouvellement d'une subvention culture | sites des départements : un PDF par délibération, bulletin officiel mensuel (Isère), quelques jeux en SCDL (Morbihan, Loire-Atlantique, Côtes-d'Armor...) | **oui** (SCDL) ; **recherche** (sites) | les départements auteurs des retraits connus ne publient pas en SCDL ; rien trouvé pour le retrait essayé | un format par département ; bulletins PDF volumineux ; **un retrait est souvent une subvention simplement pas revotée, donc sans acte** | prototype « bénéficiaires culture par année, comparaison N / N-1 » sur un département facile (Isère, Ille-et-Vilaine) |
+| Régional | Délibération de l'assemblée et de la commission permanente | idem départemental (subventions aux festivals, compagnies, lieux) | sites des régions : Île-de-France (un PDF par délibération depuis 2015 + open data), Auvergne-Rhône-Alpes (Webdelib) ; Occitanie et Centre-Val de Loire en SCDL | **oui** (SCDL) ; **recherche** (sites) | Occitanie et Centre-Val de Loire : rien trouvé (objets collectifs) ; Grand Est : pas de page officielle trouvée | mêmes difficultés que les départements ; montants votés souvent seulement dans les annexes | même prototype N / N-1, sur l'Île-de-France d'abord ; vérifier les sources du Grand Est |
+| État | Arrêté préfectoral, arrêté du préfet de police | interdiction d'un spectacle ou d'une manifestation, fermeture | recueil des actes administratifs (RAA) de chaque préfecture, en PDF par numéro (prefectures-regions.gouv.fr, sites des préfectures) | **recherche** (RAA repérés, non lus) | — | des centaines de PDF par an et par préfecture ; actes nominatifs (données personnelles) | listage des RAA d'un département de cas, recherche « interdiction » + « spectacle », « concert » |
+| État | Décision d'un ministère, ou d'une DRAC (subvention, label) | retrait d'un label, d'une subvention d'État | Bulletin officiel du ministère de la Culture, Journal officiel, sites des DRAC | **non** | — | peu d'actes individuels publiés | à évaluer seulement si des cas d'État apparaissent |
+| Autre (syndicat, CCAS, établissement public : théâtre, EPCC) | délibération du conseil d'administration, décision du directeur | programmation, subventions reversées | parfois en SCDL (CCAS, syndicats), rarement ailleurs | **oui** en partie (présents dans le SCDL, non ciblés) | — | dispersé, peu publié | seulement à partir d'un cas précis |
+| Justice administrative : tribunal administratif, cour administrative d'appel, Conseil d'État | référé (suspension, liberté), jugement, arrêt | contestation d'une interdiction ou d'un retrait de subvention ; issue (suspendu, rejeté) | open data des décisions de justice administrative (opendata.justice-administrative.fr) ; ArianeWeb (Conseil d'État) | **essai** (tribunaux administratifs, 46 mois, 82 cas) | 4 événements de la base retrouvés (1 cas SMA, 3 avérés : interdictions préfectorales, refus de subvention régional, résiliation d'un contrat par un maire) ; environ 15 interdictions absentes de la base | archives de 55 à 95 Mo par mois ; API de recherche inutilisable ; termes forts bruités ; noms d'artistes parfois pseudonymisés | scan systématique : filtre « référé-liberté + concert, spectacle, festival » ; recours contre les retraits de subvention ; puis cours administratives d'appel et Conseil d'État |
+| Justice judiciaire : tribunal judiciaire, cour d'appel, Cour de cassation | jugement, arrêt (ordonnance de référé) | dégradations, menaces, diffamation (entraves physiques, pressions) | Judilibre (API de la Cour de cassation : arrêts de la Cour, puis des cours d'appel ; ouverture progressive des tribunaux) | **non** | — | pseudonymisation ; délais ; couverture des premières instances encore partielle | à évaluer pour les entraves physiques et les menaces, après la justice administrative |
+
+## 2. Ce que montre l'itération 0
+
+| Constat | Conséquence |
+|---|---|
+| Les annulations passent surtout par une décision du maire ou sans acte | Le SCDL ne les voit pas. Les arrêtés de police sont publiés, mais ils ne couvrent que les interdictions formelles. |
+| Les retraits de subvention viennent surtout des départements et des régions | Il faut leurs commissions permanentes, et une comparaison d'une année à l'autre, faute d'acte de retrait. |
+| Chaque source hors SCDL a son format | Un connecteur par source : il faut choisir peu de sources, et les bonnes. |
+| Beaucoup de PDF sont scannés | OCR à décider (itération 3), ou plateformes qui le font déjà (publication-actes.fr) |
+| Les décisions de justice sont ouvertes en open data | C'est une piste non explorée, qui peut révéler des cas et en qualifier l'issue. |
+
+## 3. Pour aller plus loin, par ordre proposé
+
+| Étape | Niveau | Pourquoi d'abord | Effort |
+|---|---|---|---|
+| 1. Commissions permanentes, comparaison N / N-1 (une région, un département) | régional, départemental | vise les retraits de subvention, l'entrave la plus fréquente | moyen : extraction des PDF |
+| 2. Justice administrative : recherche sur l'open data | justice administrative | sources nationales, format unique, et elles disent l'issue | faible pour un essai |
+| 3. Arrêtés et décisions : Toulouse + publication-actes.fr | communal | API ou moteur déjà compris (brouillons) | faible à moyen |
+| 4. RAA d'une préfecture de cas | État | interdictions préfectorales | moyen : PDF volumineux |
+| 5. OCR des comptes rendus de décisions | communal | décisions du maire des communes moyennes | dépend du choix d'outil (dépendance facultative) |
