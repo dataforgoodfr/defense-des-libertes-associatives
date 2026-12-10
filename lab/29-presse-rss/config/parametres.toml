@@ -1,0 +1,47 @@
+# Paramètres de travail de la détection des cas d'entrave.
+# Modifiables sans toucher au code ; relancer ensuite
+#   uv run python src/scoring/nlp_scoring.py
+# pour recalculer les décisions.
+
+[detection]
+# Seuil unique de création d'un cas (score de détection, 0 à 100) :
+# score >= seuil -> un cas possible est créé dans la table cas, à
+# valider par une personne dans NocoDB (cas_avere) ; sinon l'article est
+# écarté. Plus le seuil est bas, plus il y a de cas à valider et moins
+# de vrais cas manqués.
+#  - pre_source (titre + résumé du flux) : un article retenu crée le cas
+#    et sa page est scrapée en priorité pour le compléter ; un article
+#    écarté n'est pas scrapé ;
+#  - source (page scrapée) : décide pour une page sans pre_source (URL
+#    saisie) ; pour une page d'article déjà retenu, elle complète le cas.
+# Valeurs choisies le 02/12/2026 sur la revue des cas du 18 au 29/11 :
+# 60 / 50 rattrapent environ 85 vrais cas sur 152 manqués avec les
+# anciens seuils (80 / 91).
+seuil_pre_source = 60
+seuil_source = 50
+
+[extraction]
+# confiances d'extraction reportées dans un brouillon de cas (H = haute,
+# M = moyenne, F = faible) ; les autres valeurs restent « (à préciser) »
+confiances_retenues = ["H", "M"]
+
+[perimetre]
+# Contrôle du périmètre de l'observatoire (scoring/perimetre.py) : une
+# cible hors périmètre est écartée quel que soit son score, la raison
+# est tracée (scores_criteres, critère « hors périmètre »).
+activer = true
+# langues acceptées (codes : fr, en, es, it, de, nl, pt, ar, ru)
+langues_acceptees = ["fr"]
+# écarter les cas qui se passent à l'étranger (lieu principal étranger,
+# ou indices étrangers sans aucun lieu français) ; lexiques :
+# config/lexique_perimetre.toml et [villes_etrangeres] de
+# config/lexiques_extraction.toml
+exclure_etranger = true
+# écarter d'office les articles de la presse étrangère (domaine .be, .ch,
+# .ca... ou média étranger listé), même s'ils rapportent un cas français :
+# les cas français sont couverts par la presse française. Règle et
+# listes : section [presse_etrangere] de config/lexique_perimetre.toml
+exclure_presse_etrangere = true
+# nombre minimal de mots pour juger de la langue (titres courts : pas
+# de décision)
+min_mots_langue = 12
