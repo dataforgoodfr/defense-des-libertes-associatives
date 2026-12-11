@@ -1,9 +1,10 @@
--- Case data shared by the "Administrateur" and "Partenaire" NocoDB projects, in its own schema "cas" of NocoDB's
--- database (on Clever Cloud, the add-on's only database). Runs once, in one transaction. Roles administrateur and
--- partenaire must exist (installer.py creates them). See nocodb/PERMISSIONS.md.
+-- Data model of the cases shared by the "Administrateur" and "Partenaire" NocoDB projects, in its own schema "cas" of
+-- NocoDB's database (on Clever Cloud, the add-on's only database): types, tables, links, values filled in
+-- automatically and reference values. Runs once, in one transaction, before permissions.sql, which holds the users and
+-- their permissions. See nocodb/PERMISSIONS.md.
 
 -- Everything below is created in "cas". NocoDB's own tables (accounts, tokens) and its other projects stay in their
--- schemas, where both roles get no right.
+-- schemas, where the users of permissions.sql get no right.
 CREATE SCHEMA cas;
 SET LOCAL search_path = cas;
 
@@ -103,53 +104,6 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER a_libelle BEFORE INSERT OR UPDATE ON cas_organisation FOR EACH ROW EXECUTE FUNCTION libelle_recensement();
-
--- =================================================================================================
--- PERMISSIONS
---
--- One PostgreSQL role per NocoDB project. NocoDB's free plan cannot restrict rights per table, field or row, so
--- PostgreSQL enforces them: whatever a NocoDB user does goes through the role of their project.
---
---   | What                                         | administrateur | partenaire                       |
---   |----------------------------------------------|----------------|----------------------------------|
---   | Read every table                             | yes            | yes                              |
---   | Create / edit / delete reference lists       | yes            | no (pick values only)            |
---   | Create / edit / delete cases and their data  | yes            | yes, every case, any author      |
---   | Change a case's status                       | yes            | yes, except to "Validé"          |
---
--- A new table gets no right by default: NocoDB does not show a table its role cannot read.
--- Schema changes (ALTER, DROP, TRUNCATE) stay with the owner, the add-on user that runs installer.py.
--- =================================================================================================
-
-GRANT USAGE ON SCHEMA cas TO administrateur, partenaire;
-
--- Administrateur: no restriction on the case data. Nothing outside schema "cas".
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA cas TO administrateur;
-
--- Partenaire, reference lists: read only. Choosing a value (a commune, a motif…) writes to the case or to a link
--- table, never to the list itself.
-GRANT SELECT ON region, commune, type_entrave, motif, consequence, secteur, type_cible, type_auteur, echelon,
-  organisation, orientation_politique TO partenaire;
-
--- Partenaire, cases and the records a case creates: authors, reporting organisations, sources, structures, and the
--- link tables that attach a case to a source, a structure or a reference value.
-GRANT SELECT, INSERT, UPDATE, DELETE ON cas, cas_auteur, cas_organisation, source, structure,
-  cas_structure, cas_source, cas_type_entrave, cas_motif, cas_consequence, cas_secteur, cas_type_cible TO partenaire;
-
--- Partenaire, status: only an administrateur sets a case to "Validé". A partenaire may still edit, un-validate or
--- delete a case that is already validated.
--- A trigger rather than row-level security: RLS skips a forbidden update silently and NocoDB reports success.
--- Plain RAISE EXCEPTION (P0001): NocoDB shows its message, whereas it replaces the one of 42501.
--- SECURITY INVOKER (the default) on purpose: current_user is the role of the NocoDB project.
-CREATE FUNCTION garde_validation() RETURNS trigger LANGUAGE plpgsql SET search_path = cas, pg_temp AS $$
-BEGIN
-  IF current_user = 'partenaire' AND NEW.statut = 'Validé'
-     AND (TG_OP = 'INSERT' OR OLD.statut IS DISTINCT FROM 'Validé') THEN
-    RAISE EXCEPTION 'Seul un administrateur peut valider un cas';
-  END IF;
-  RETURN NEW;
-END $$;
-CREATE TRIGGER b_statut BEFORE INSERT OR UPDATE ON cas FOR EACH ROW EXECUTE FUNCTION garde_validation();
 
 -- Reference values -------------------------------------------------------------------------------
 -- Those of the SMA spreadsheet. Communes are loaded by installer.py.

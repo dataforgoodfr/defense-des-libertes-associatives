@@ -39,7 +39,7 @@ NocoDB gratuit ne sait pas limiter les droits par table ni par champ. C'est donc
 
 - **Un schéma `cas`** dans la base de NocoDB, l'unique base de l'add-on : les deux projets sont deux connexions aux mêmes tables. Un cas modifié dans l'un est modifié dans l'autre. Les deux utilisateurs n'ont aucun droit hors de `cas`, donc ni sur les comptes et jetons de NocoDB ni sur ses autres projets. Une seule sauvegarde couvre tout.
 - **Un projet et un utilisateur par rôle**, pas par personne ni par organisation. Chaque membre a son compte NocoDB, « Editor » du seul projet de son rôle. L'admin NocoDB est propriétaire des deux.
-- **Les tables et les droits** sont en SQL dans `postgres/schema.sql`, les droits dans sa section « PERMISSIONS ». **Les titres** affichés sont dans `postgres/configure_nocodb.py`.
+- **Les tables** sont en SQL dans `postgres/schema.sql`, **les utilisateurs et leurs droits** dans `postgres/permissions.sql`. **Les titres** affichés sont dans `postgres/configure_nocodb.py`.
 
 ### Installer
 
@@ -81,7 +81,7 @@ Les tables ne se modifient pas depuis NocoDB, mais en SQL, dans cet ordre :
      sh -c 'psql -v ON_ERROR_STOP=1 -1 "$POSTGRESQL_ADDON_URI"' < migration.sql
    ```
    Pour une nouvelle table, inclure dans la migration :
-   - ses droits, dans la section « PERMISSIONS » de `schema.sql` : `SELECT` pour les deux rôles, l'écriture pour `administrateur`, et pour `partenaire` seulement si ce n'est pas une table de référence. **Sans droits, NocoDB ne voit pas la table**.
+   - ses droits, dans `permissions.sql` (et `installer.py --droits` pour les appliquer) : `SELECT` pour les deux rôles, l'écriture pour `administrateur`, et pour `partenaire` seulement si ce n'est pas une table de référence. **Sans droits, NocoDB ne voit pas la table**.
 4. **Mettre à jour les projets**, section suivante.
 5. **Compléter `test_droits.py`** pour les nouvelles tables, puis le lancer.
 

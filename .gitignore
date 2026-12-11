@@ -176,6 +176,8 @@ data/
 *.ods
 *.parquet
 *.sql
+# Except the schema and permissions scripts, which hold no data. Dumps go elsewhere (nocodb/SAUVEGARDE.md).
+!nocodb/postgres/*.sql
 *.dump
 *.db
 *.sqlite

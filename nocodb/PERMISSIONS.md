@@ -14,7 +14,7 @@
 
 ## Solution
 
-Les données existent une seule fois, dans un schéma `cas` que NocoDB n'a pas créé, à côté de ses propres tables dans l'unique base de l'add-on. Chaque rôle a son projet NocoDB, branché sur cette base avec son propre utilisateur PostgreSQL. C'est PostgreSQL qui applique les droits, tous regroupés dans la section « PERMISSIONS » de `postgres/schema.sql`.
+Les données existent une seule fois, dans un schéma `cas` que NocoDB n'a pas créé, à côté de ses propres tables dans l'unique base de l'add-on. Chaque rôle a son projet NocoDB, branché sur cette base avec son propre utilisateur PostgreSQL. C'est PostgreSQL qui applique les droits, tous regroupés dans `postgres/permissions.sql`, à part du modèle de données (`postgres/schema.sql`).
 
 ```
 membres partenaires ─── projet « Partenaire » ───── utilisateur partenaire ─────┐
@@ -56,8 +56,6 @@ python3 nocodb/postgres/test_droits.py        # droits des deux rôles par l'API
 ```
 
 `installer.py` s'arrête si le schéma `cas` existe déjà et génère les mots de passe d'`administrateur` et `partenaire` dans le fichier d'environnement. Le test demande un compte « Editor » par projet (`TEST_ADMINISTRATEUR_EMAIL`, `TEST_ADMINISTRATEUR_PASSWORD`, `TEST_PARTENAIRE_EMAIL`, `TEST_PARTENAIRE_PASSWORD` dans `nocodb/.env`). Sans serveur de mail, créer d'abord le compte par « Sign up », puis l'ajouter au projet.
-
-`schema.sql` ne contient aucune donnée mais le `.gitignore` exclut `*.sql` : l'ajouter avec `git add -f`.
 
 ## Vérifié
 

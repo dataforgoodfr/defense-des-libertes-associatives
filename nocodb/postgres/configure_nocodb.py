@@ -69,7 +69,8 @@ def project(c, role, secrets):
                 time.sleep(3)  # links are created after the tables
                 return base["id"], {t["table_name"]: t for t in c.get(f"{path}/{source['id']}/tables")["list"]}
         time.sleep(2)
-    sys.exit(f"{title}: NocoDB n'a pas fini de lire les tables")
+    # Seen once: the tables were all in NocoDB's metadata, but its cache listed 14 until a restart.
+    sys.exit(f"{title}: NocoDB ne liste pas toutes les tables. Redémarrer NocoDB, puis relancer ce script.")
 
 
 def rename(c, name, tables):

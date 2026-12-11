@@ -12,9 +12,9 @@ Les tables créées par les scripts de [001](001-structure-de-la-base-en-code.md
 
 ## Décision
 
-- `nocodb/postgres/schema.sql` décrit les tables, les liens (clés étrangères et tables de liens), les listes (`enum`), les triggers et les droits. Il remplace `schema_v1.py` et les scripts de `nocodb/schema/`.
+- `nocodb/postgres/schema.sql` décrit les tables, les liens (clés étrangères et tables de liens), les listes (`enum`) et les triggers. `nocodb/postgres/permissions.sql` décrit les utilisateurs PostgreSQL et leurs droits. Il remplace `schema_v1.py` et les scripts de `nocodb/schema/`.
 - Les tables vivent dans un schéma `cas` de la base de NocoDB, l'unique base de l'add-on. Une seule sauvegarde couvre donc NocoDB et les cas.
-- Deux utilisateurs PostgreSQL, `administrateur` et `partenaire`, ont chacun leur projet NocoDB. Ils n'ont de droits que sur `cas`, regroupés dans la section « PERMISSIONS » de `schema.sql`.
+- Deux utilisateurs PostgreSQL, `administrateur` et `partenaire`, ont chacun leur projet NocoDB. Ils n'ont de droits que sur `cas`, regroupés dans `permissions.sql`.
 - Les changements de structure passent par une migration SQL relue en pull request, reportée dans `schema.sql`, puis par une synchronisation des deux projets.
 
 Ce schéma est plus simple à maintenir et à faire évoluer que les tables de NocoDB, rendues lisibles aux autres projets par des ajouts.

@@ -109,12 +109,12 @@ Dernier passage réussi le 11 décembre 2026, avec NocoDB 2026.10.1 :
 ```
 == 1. instance neuve
 34875 communes, 18 régions
-cas témoin : test-restauration-1797006878 (Statut À valider, motif Religion)
+cas témoin : test-restauration-1797011634 (Statut À valider, motif Religion)
 == 2. sauvegarde
 taille du dump : 1.2M
 == 3. sinistre : volume détruit
 == 4. restauration dans un PostgreSQL vide, puis démarrage de NocoDB
-rôles et 4 GRANT appliqués
+utilisateurs et droits appliqués (permissions.sql)
 == 5. vérifications
 mêmes nombres de lignes dans les 219 tables : OK
 session ouverte avant la perte toujours valide : OK
