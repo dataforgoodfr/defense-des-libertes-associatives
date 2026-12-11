@@ -98,7 +98,7 @@ create_instance() {
   SOURCE=$(api GET "/api/v2/meta/bases/$BASE/sources" | find_id list alias cas)
   CAS=$(table_id cas)
   MOTIFS=$(link_id "$CAS" Motifs)
-  CASE_ID=$(api POST "/api/v2/tables/$CAS/records" "{\"Titre\":\"$MARKER\",\"Statut\":\"À valider\"}" | field "['id']")
+  CASE_ID=$(api POST "/api/v2/tables/$CAS/records" "{\"Titre\":\"$MARKER\",\"Statut\":\"À valider\"}" | field "['Id']")
   RELIGION=$(echo "SELECT id FROM cas.motif WHERE libelle = 'Religion'" | psql_db nocodb nocodb)
   api POST "/api/v2/tables/$CAS/links/$MOTIFS/records/$CASE_ID" "[{\"id\":$RELIGION}]" >/dev/null
   echo "cas témoin : $MARKER (Statut À valider, motif Religion)"
@@ -150,7 +150,7 @@ check() {
   echo "cas témoin retrouvé avec l'ancien jeton : OK"
 
   STATUT=$(api GET "/api/v2/tables/$CAS/records/$CASE_ID" | field "['Statut']") || fail "statut du cas témoin illisible"
-  MOTIF=$(api GET "/api/v2/tables/$CAS/links/$MOTIFS/records/$CASE_ID" | field "['list'][0]['Libellé']") \
+  MOTIF=$(api GET "/api/v2/tables/$CAS/links/$MOTIFS/records/$CASE_ID" | field "['list'][0]['libelle']") \
     || fail "motif du cas témoin absent"
   [ "$STATUT/$MOTIF" = "À valider/Religion" ] || fail "cas témoin modifié : Statut=$STATUT, motif=$MOTIF"
   echo "option de liste et lien du cas témoin : OK"

@@ -20,13 +20,15 @@ TABLE_TITLES = {
     "type_auteur": "Types d'auteur", "echelon": "Échelons", "organisation": "Organisations",
     "orientation_politique": "Orientations politiques",
 }
+# Same titles as the previous version (nocodb/schema/schema_v1.py, removed): the API uses them as JSON keys.
+# A (table, column) key wins over a column key.
 FIELD_TITLES = {
-    "titre": "Titre", "description": "Description", "annee": "Année", "mois": "Mois", "jour": "Jour",
+    ("source", "titre"): "titre", "titre": "Titre", "description": "Description", "annee": "Année", "mois": "Mois", "jour": "Jour",
     "statut": "Statut", "mediatise": "Médiatisé", "detail_auteur": "Détail de l'auteur",
-    "role": "Rôle", "date_recensement": "Date de recensement", "url": "Lien", "media": "Média",
-    "date_publication": "Date de publication", "type": "Type", "nom": "Nom", "est_association": "Est une association",
-    "code_insee": "Code INSEE", "departement": "Département", "latitude": "Latitude", "longitude": "Longitude",
-    "libelle": "Libellé", "famille": "Famille",
+    "role": "Rôle", "date_recensement": "Date de recensement", "url": "url", "media": "Média",
+    "date_publication": "Date de publication", "type": "type", "nom": "Nom", "est_association": "est_association",
+    "code_insee": "Code INSEE", "departement": "Département", "latitude": "latitude", "longitude": "longitude",
+    "libelle": "libelle", "famille": "famille",
 }
 LINK_TITLES = {
     ("cas", "cas_auteur"): "Auteurs", ("cas", "cas_organisation"): "Recensé par", ("cas", "commune"): "Commune",
@@ -54,7 +56,8 @@ def project(c, role, secrets):
         host, port = (secrets.get("NOCODB_DB_HOST") or f"{db['PGHOST']}:{db['PGPORT']}").rsplit(":", 1)
         c.write("POST", f"{path}/sources", {
             "alias": SCHEMA, "type": "pg", "is_schema_readonly": True,
-            "inflection_column": "none", "inflection_table": "none",
+            # camelize: the key is "Id", as in the previous version; NocoDB refuses to rename it later.
+            "inflection_column": "camelize", "inflection_table": "none",
             "config": {"client": "pg", "searchPath": [SCHEMA], "connection": {
                 "host": host, "port": port, "user": role, "database": db["PGDATABASE"],
                 "password": secrets[f"CAS_{role.upper()}_PASSWORD"]}}}, f"{title}: connect as {role}")
@@ -79,7 +82,7 @@ def rename(c, name, tables):
         for col in c.columns(t["id"]):
             target = by_id.get((col.get("colOptions") or {}).get("fk_related_model_id"))
             key = (table, target) if target else col["column_name"]
-            title = LINK_TITLES.get(key) if target else FIELD_TITLES.get(key)
+            title = LINK_TITLES.get(key) if target else FIELD_TITLES.get((table, key), FIELD_TITLES.get(key))
             if title and col["title"] != title:
                 c.write("PATCH", f"/api/v2/meta/columns/{col['id']}", {**col, "title": title},
                         f"{name}: {table}.{col['title']} -> {title}")

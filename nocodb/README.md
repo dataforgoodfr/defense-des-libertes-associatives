@@ -101,7 +101,7 @@ NocoDB ne voit pas seul les changements faits en SQL. Après chaque migration :
 
 | Changement en SQL | Après synchronisation |
 |---|---|
-| Nouvelle colonne | Nouveau champ, avec le nom SQL comme titre |
+| Nouvelle colonne | Nouveau champ, avec le nom SQL en CamelCase comme titre (`date_x` donne `DateX`) |
 | Nouvelle table avec ses droits | Nouvelle table |
 | Nouvelle clé étrangère vers une table lisible | Nouveau champ lien |
 | Nouvelle valeur d'`enum` | Nouvelle option dans la liste |

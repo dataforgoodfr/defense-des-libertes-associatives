@@ -98,59 +98,59 @@ def run():
 
     print("== Partenaire, cas et fiches liées")
     made = check("créer un cas", True, lambda: part.rec("POST", "cas", {"Titre": f"{MARK} créé"}))
-    if psql(f"SELECT statut FROM cas WHERE id = {made['id']}") != "Brouillon":
+    if psql(f"SELECT statut FROM cas WHERE id = {made['Id']}") != "Brouillon":
         failures.append("statut par défaut")
-    check("modifier un cas saisi par un autre", True, lambda: part.rec("PATCH", "cas", {"id": cas, "Titre": f"{MARK} admin 2"}))
-    check("statut À valider", True, lambda: part.rec("PATCH", "cas", {"id": cas, "Statut": "À valider"}))
-    check("statut Archivé", True, lambda: part.rec("PATCH", "cas", {"id": made["id"], "Statut": "Archivé"}))
+    check("modifier un cas saisi par un autre", True, lambda: part.rec("PATCH", "cas", {"Id": cas, "Titre": f"{MARK} admin 2"}))
+    check("statut À valider", True, lambda: part.rec("PATCH", "cas", {"Id": cas, "Statut": "À valider"}))
+    check("statut Archivé", True, lambda: part.rec("PATCH", "cas", {"Id": made["Id"], "Statut": "Archivé"}))
     check("choisir la commune", True, lambda: part.link("POST", "cas", "commune", cas, lyon))
     check("choisir la région", True, lambda: part.link("POST", "cas", "region", cas, 1))
     check("couleur de la mairie", True, lambda: part.link("POST", "cas", "orientation_politique", cas, 1))
     for t in LINKS:
         check(f"lier {t}", True, lambda: part.link("POST", "cas", t, cas, target[t]))
         check(f"délier {t}", True, lambda: part.link("DELETE", "cas", t, cas, target[t]))
-    check("modifier un auteur", True, lambda: part.rec("PATCH", "cas_auteur", {"id": aut, "Détail de l'auteur": f"{MARK} 2"}))
+    check("modifier un auteur", True, lambda: part.rec("PATCH", "cas_auteur", {"Id": aut, "Détail de l'auteur": f"{MARK} 2"}))
     a = check("créer un auteur", True, lambda: part.rec("POST", "cas_auteur", {"Détail de l'auteur": f"{MARK} neuf"}))
-    check("rattacher l'auteur au cas", True, lambda: part.link("POST", "cas", "cas_auteur", cas, a["id"]))
-    check("supprimer un auteur", True, lambda: part.rec("DELETE", "cas_auteur", {"id": a["id"]}))
+    check("rattacher l'auteur au cas", True, lambda: part.link("POST", "cas", "cas_auteur", cas, a["Id"]))
+    check("supprimer un auteur", True, lambda: part.rec("DELETE", "cas_auteur", {"Id": a["Id"]}))
     check("modifier un recensement", True, lambda: part.link("POST", "cas_organisation", "organisation", org, 1))
     made_org = check("créer un recensement", True, lambda: part.rec("POST", "cas_organisation", {"Date de recensement": "1900-01-01"}))
-    check("choisir l'organisation", True, lambda: part.link("POST", "cas_organisation", "organisation", made_org["id"], 2))
-    if psql(f"SELECT libelle FROM cas_organisation WHERE id = {made_org['id']}") != "OLA":
+    check("choisir l'organisation", True, lambda: part.link("POST", "cas_organisation", "organisation", made_org["Id"], 2))
+    if psql(f"SELECT libelle FROM cas_organisation WHERE id = {made_org['Id']}") != "OLA":
         failures.append("libellé du recensement")
-    s = check("créer une source", True, lambda: part.rec("POST", "source", {"Titre": f"{MARK} neuve"}))
-    check("modifier une source", True, lambda: part.rec("PATCH", "source", {"id": src, "Titre": f"{MARK} 2"}))
-    check("supprimer une source", True, lambda: part.rec("DELETE", "source", {"id": s["id"]}))
-    check("modifier une structure", True, lambda: part.rec("PATCH", "structure", {"id": stc, "Nom": f"{MARK} 2"}))
+    s = check("créer une source", True, lambda: part.rec("POST", "source", {"titre": f"{MARK} neuve"}))
+    check("modifier une source", True, lambda: part.rec("PATCH", "source", {"Id": src, "titre": f"{MARK} 2"}))
+    check("supprimer une source", True, lambda: part.rec("DELETE", "source", {"Id": s["Id"]}))
+    check("modifier une structure", True, lambda: part.rec("PATCH", "structure", {"Id": stc, "Nom": f"{MARK} 2"}))
 
     print("== Partenaire, validation")
-    check("statut Validé", False, lambda: part.rec("PATCH", "cas", {"id": cas, "Statut": "Validé"}))
+    check("statut Validé", False, lambda: part.rec("PATCH", "cas", {"Id": cas, "Statut": "Validé"}))
     check("créer un cas Validé", False, lambda: part.rec("POST", "cas", {"Titre": f"{MARK} v", "Statut": "Validé"}))
 
     print("== Partenaire, tables de référence et accès")
-    for t, f in (("commune", "Nom"), ("region", "Libellé"), ("motif", "Libellé"), ("organisation", "Libellé"),
-                 ("orientation_politique", "Libellé")):
-        check(f"modifier {t}", False, lambda: part.rec("PATCH", t, {"id": 1, f: "pirate"}))
+    for t, f in (("commune", "Nom"), ("region", "libelle"), ("motif", "libelle"), ("organisation", "libelle"),
+                 ("orientation_politique", "libelle")):
+        check(f"modifier {t}", False, lambda: part.rec("PATCH", t, {"Id": 1, f: "pirate"}))
         check(f"créer {t}", False, lambda: part.rec("POST", t, {f: "pirate"}))
-        check(f"supprimer {t}", False, lambda: part.rec("DELETE", t, {"id": 1}))
+        check(f"supprimer {t}", False, lambda: part.rec("DELETE", t, {"Id": 1}))
     check("projet Administrateur", False, lambda: part.call("GET", f"/api/v2/meta/bases/{admin.base}/tables"))
     check("cas par l'API du projet Administrateur", False,
-          lambda: part.call("PATCH", f"/api/v2/tables/{admin.ids['cas']}/records", {"id": cas, "Statut": "Validé"}))
+          lambda: part.call("PATCH", f"/api/v2/tables/{admin.ids['cas']}/records", {"Id": cas, "Statut": "Validé"}))
     check("ajouter une colonne", False, lambda: part.call("POST", f"/api/v2/meta/tables/{part.ids['cas']}/columns", {"title": "x", "column_name": "x", "uidt": "Number"}))
 
     print("== Administrateur")
-    check("valider un cas", True, lambda: admin.rec("PATCH", "cas", {"id": cas, "Statut": "Validé"}))
+    check("valider un cas", True, lambda: admin.rec("PATCH", "cas", {"Id": cas, "Statut": "Validé"}))
     check("créer un cas Validé", True, lambda: admin.rec("POST", "cas", {"Titre": f"{MARK} admin v", "Statut": "Validé"}))
-    m = check("créer un motif", True, lambda: admin.rec("POST", "motif", {"Libellé": f"{MARK} motif"}))
-    check("modifier un motif", True, lambda: admin.rec("PATCH", "motif", {"id": m["id"], "Libellé": f"{MARK} motif 2"}))
-    check("supprimer un motif", True, lambda: admin.rec("DELETE", "motif", {"id": m["id"]}))
+    m = check("créer un motif", True, lambda: admin.rec("POST", "motif", {"libelle": f"{MARK} motif"}))
+    check("modifier un motif", True, lambda: admin.rec("PATCH", "motif", {"Id": m["Id"], "libelle": f"{MARK} motif 2"}))
+    check("supprimer un motif", True, lambda: admin.rec("DELETE", "motif", {"Id": m["Id"]}))
 
     print("== Partenaire, cas validé")
-    check("modifier", True, lambda: part.rec("PATCH", "cas", {"id": cas, "Titre": f"{MARK} relu"}))
+    check("modifier", True, lambda: part.rec("PATCH", "cas", {"Id": cas, "Titre": f"{MARK} relu"}))
     check("lier un motif", True, lambda: part.link("POST", "cas", "motif", cas, target["motif"]))
-    check("repasser en brouillon", True, lambda: part.rec("PATCH", "cas", {"id": cas, "Statut": "Brouillon"}))
-    check("revalider", False, lambda: part.rec("PATCH", "cas", {"id": cas, "Statut": "Validé"}))
-    check("supprimer un cas", True, lambda: part.rec("DELETE", "cas", {"id": made["id"]}))
+    check("repasser en brouillon", True, lambda: part.rec("PATCH", "cas", {"Id": cas, "Statut": "Brouillon"}))
+    check("revalider", False, lambda: part.rec("PATCH", "cas", {"Id": cas, "Statut": "Validé"}))
+    check("supprimer un cas", True, lambda: part.rec("DELETE", "cas", {"Id": made["Id"]}))
 
 
 if __name__ == "__main__":
