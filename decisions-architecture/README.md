@@ -45,3 +45,4 @@ Voir les fichiers, issues et pull requests concernés.
 | 001 | 2026-11-19 | [La structure de la base NocoDB est décrite en code et appliquée par scripts](001-structure-de-la-base-en-code.md) | Outillage | Jun Suzuki | Acceptée |
 | 002 | 2026-11-19 | [Modèle de données V1 : fixer les liens maintenant, ajouter les champs plus tard](002-modele-de-donnees-v1.md) | Modèle de données | Jun Suzuki | Acceptée |
 | 003 | 2026-12-10 | [Le site public est construit en Next.js et lit NocoDB côté serveur](003-stack-du-site-public.md) | Site public | Sifeddine | Proposée |
+| 004 | 2026-12-11 | [La base des cas est un schéma PostgreSQL décrit en SQL, et PostgreSQL applique les droits Administrateur et Partenaire](004-schema-sql-et-droits-postgresql.md) | Modèle de données | Mathieu Raimbault | Proposée |

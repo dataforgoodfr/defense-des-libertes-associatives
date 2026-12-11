@@ -1,14 +1,17 @@
 #!/bin/sh
 # Test de restauration sur un NocoDB local jetable : sauvegarde, perte du volume,
 # restauration, vérifications. Procédure et résultats : nocodb/SAUVEGARDE.md.
-# Usage : sh nocodb/test-restauration.sh (Docker et python3 requis, port 8080 libre).
+# Usage : sh nocodb/test-restauration.sh (Docker, psql et python3 requis, ports 8080 et 5433 libres,
+# ou d'autres via NOCODB_PORT et POSTGRES_PORT).
 set -eu
 
 # --- Réglages ---------------------------------------------------------------
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 DC="docker compose --progress quiet -p test-restauration -f $REPO/nocodb/docker-compose.yaml"
-URL=http://localhost:8080
+URL=http://localhost:${NOCODB_PORT:-8080}
+# installer.py se connecte de l'extérieur, comme à l'add-on ; NocoDB, lui, joint PostgreSQL par le réseau compose.
+export POSTGRESQL_ADDON_URI=postgresql://nocodb:nocodb@127.0.0.1:${POSTGRES_PORT:-5433}/nocodb
 EMAIL=admin@restauration.test
 PASS='Restauration-test-123!'
 MARKER="test-restauration-$(date +%s)"
@@ -32,24 +35,31 @@ try: data = json.load(sys.stdin); print(data$1)
 except (ValueError, LookupError) as e: sys.exit(f'réponse inattendue de l’API : {e!r}')"
 }
 
-# table_id TITRE / link_id ID_TABLE TITRE : identifiants NocoDB d'une table et d'un champ lien.
-table_id() {
-  api GET "/api/v2/meta/bases/$BASE/tables" \
-    | python3 -c "import json,sys; print(next(t['id'] for t in json.load(sys.stdin)['list'] if t['title'] == sys.argv[1]))" "$1"
+# find LISTE CLÉ VALEUR : id du premier élément de la liste (JSON sur stdin) dont CLÉ vaut VALEUR.
+find_id() {
+  python3 -c "import json,sys; print(next(x['id'] for x in json.load(sys.stdin)[sys.argv[1]] if x.get(sys.argv[2]) == sys.argv[3]))" "$1" "$2" "$3"
 }
-link_id() {
-  api GET "/api/v2/meta/tables/$1" \
-    | python3 -c "import json,sys; print(next(c['id'] for c in json.load(sys.stdin)['columns'] if c['title'] == sys.argv[1]))" "$2"
+table_id() { api GET "/api/v2/meta/bases/$BASE/$SOURCE/tables" | find_id list table_name "$1"; }
+link_id() { api GET "/api/v2/meta/tables/$1" | find_id columns title "$2"; }
+
+psql_db() { $DC exec -T postgres psql -U "$1" -d "$2" -v ON_ERROR_STOP=1 -qtA; }
+
+# count_rows : nombre exact de lignes de chaque table, tous schémas confondus.
+count_rows() {
+  echo "SELECT table_schema || '.' || table_name || ' ' ||
+    (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', table_schema, table_name), false, true, '')))[1]
+  FROM information_schema.tables
+  WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')
+  ORDER BY 1" | psql_db nocodb nocodb
 }
 
-# count_rows : nombre exact de lignes de chaque table, tous schémas confondus (tables NocoDB et données).
-count_rows() {
-  $DC exec -T postgres psql -U nocodb -d nocodb -tA -c "
-    SELECT table_schema || '.' || table_name || ' ' ||
-      (xpath('/row/n/text()', query_to_xml(format('SELECT count(*) AS n FROM %I.%I', table_schema, table_name), false, true, '')))[1]
-    FROM information_schema.tables
-    WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')
-    ORDER BY 1"
+# dump_schema : tables, triggers et droits du schéma des cas.
+dump_schema() { $DC exec -T postgres pg_dump -U nocodb -d nocodb --schema=cas --schema-only | grep -vE '^.(un)?restrict '; }
+
+# refuse RÔLE SQL MESSAGE : la requête doit échouer, avec ce message.
+refuse() {
+  if OUT=$(echo "$2" | psql_db "$1" nocodb 2>&1); then fail "accepté pour $1 : $2"; fi
+  case "$OUT" in *"$3"*) ;; *) fail "refus inattendu pour $1 : $OUT" ;; esac
 }
 
 start_nocodb() {
@@ -70,24 +80,27 @@ create_instance() {
   $DC up -d --wait postgres
   start_nocodb
 
-  # compte admin (session), base, puis jeton d'API utilisé par apply.py et les vérifications
+  sleep 20  # au premier démarrage, une tâche de NocoDB remet les connexions externes sur le schéma public
+
+  # compte admin (session), puis jeton d'API utilisé par les scripts et les vérifications
   SESSION=$(api POST /api/v1/auth/user/signup "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" | field "['token']")
   AUTH_HEADER="xc-auth: $SESSION"
-  BASE=$(api POST /api/v2/meta/bases '{"title":"test-restauration"}' | field "['id']")
   TOKEN=$(api POST /api/v1/tokens '{"description":"test-restauration"}' | field "['token']")
   AUTH_HEADER="xc-token: $TOKEN"
 
-  printf 'NOCODB_URL=%s\nNOCODB_TOKEN=%s\nNOCODB_BASE_ID=%s\n' "$URL" "$TOKEN" "$BASE" > "$WORK/nocodb.env"
+  printf 'NOCODB_URL=%s\nNOCODB_TOKEN=%s\nNOCODB_DB_HOST=postgres:5432\n' "$URL" "$TOKEN" > "$WORK/nocodb.env"
   export NOCODB_ENV="$WORK/nocodb.env"
-  python3 "$REPO/nocodb/schema/apply.py" > "$WORK/apply.txt" || fail "apply.py en erreur : $(tail -2 "$WORK/apply.txt")"
-  tail -1 "$WORK/apply.txt"
+  python3 "$REPO/nocodb/postgres/installer.py" || fail "installer.py en erreur"
+  python3 "$REPO/nocodb/postgres/configure_nocodb.py" > "$WORK/configure.txt" 2>&1 || fail "configure_nocodb.py en erreur : $(tail -2 "$WORK/configure.txt")"
 
   # cas témoin avec une option de liste et un lien vers une table de référence
+  BASE=$(api GET /api/v2/meta/bases | find_id list title "Administrateur")
+  SOURCE=$(api GET "/api/v2/meta/bases/$BASE/sources" | find_id list alias cas)
   CAS=$(table_id cas)
   MOTIFS=$(link_id "$CAS" Motifs)
   CASE_ID=$(api POST "/api/v2/tables/$CAS/records" "{\"Titre\":\"$MARKER\",\"Statut\":\"À valider\"}" | field "['Id']")
-  RELIGION=$(api GET "/api/v2/tables/$(table_id motif)/records?where=(libelle,eq,Religion)" | field "['list'][0]['Id']")
-  api POST "/api/v2/tables/$CAS/links/$MOTIFS/records/$CASE_ID" "[{\"Id\":$RELIGION}]" >/dev/null
+  RELIGION=$(echo "SELECT id FROM cas.motif WHERE libelle = 'Religion'" | psql_db nocodb nocodb)
+  api POST "/api/v2/tables/$CAS/links/$MOTIFS/records/$CASE_ID" "[{\"id\":$RELIGION}]" >/dev/null
   echo "cas témoin : $MARKER (Statut À valider, motif Religion)"
 }
 
@@ -95,6 +108,7 @@ backup() {
   echo "== 2. sauvegarde"
   $DC stop nocodb  # plus aucune écriture : les comptes et le dump voient la même base
   count_rows > "$WORK/lignes-avant.txt"
+  dump_schema > "$WORK/schema-avant.sql"
   $DC exec -T postgres pg_dump -U nocodb -d nocodb --format=custom --no-owner > "$WORK/nocodb.dump"
   echo "taille du dump : $(du -h "$WORK/nocodb.dump" | cut -f1)"
 }
@@ -107,7 +121,10 @@ destroy() {
 restore() {
   echo "== 4. restauration dans un PostgreSQL vide, puis démarrage de NocoDB"
   $DC up -d --wait postgres
+  # comme en production (SAUVEGARDE.md) : sans les droits du dump, puis rôles et droits remis par installer.py
   $DC exec -T postgres pg_restore -U nocodb -d nocodb --no-owner --no-privileges --exit-on-error < "$WORK/nocodb.dump"
+  python3 "$REPO/nocodb/postgres/installer.py" --droits || fail "installer.py --droits en erreur"
+  dump_schema > "$WORK/schema-apres.sql"
   count_rows > "$WORK/lignes-apres.txt"  # avant que NocoDB ne démarre et n'écrive
   start_nocodb
 }
@@ -138,14 +155,19 @@ check() {
   [ "$STATUT/$MOTIF" = "À valider/Religion" ] || fail "cas témoin modifié : Statut=$STATUT, motif=$MOTIF"
   echo "option de liste et lien du cas témoin : OK"
 
-  python3 "$REPO/nocodb/schema/apply.py" --dry-run > "$WORK/dry-run.txt" || fail "apply.py --dry-run en erreur : $(tail -2 "$WORK/dry-run.txt")"
-  grep -q '^0 change(s) planned' "$WORK/dry-run.txt" || fail "le schéma restauré diffère : $(tail -1 "$WORK/dry-run.txt")"
-  echo "schéma identique (apply.py --dry-run : 0 changement) : OK"
+  diff "$WORK/schema-avant.sql" "$WORK/schema-apres.sql" || fail "schéma, triggers ou droits différents après restauration"
+  echo "schéma, triggers et droits identiques : OK"
+
+  refuse partenaire "UPDATE cas.cas SET statut = 'Validé' WHERE id = $CASE_ID" "Seul un administrateur"
+  refuse partenaire "UPDATE cas.commune SET nom = 'x' WHERE id = 1" "permission denied"
+  refuse partenaire "SELECT * FROM public.nc_users_v2" "permission denied"
+  refuse administrateur "SELECT * FROM public.nc_users_v2" "permission denied"
+  echo "droits du partenaire toujours appliqués : OK"
 }
 
 # --- Déroulé ----------------------------------------------------------------
 
-curl -s -o /dev/null "$URL" && fail "le port 8080 est déjà pris (compose local lancé ?)"
+curl -s -o /dev/null "$URL" && fail "$URL déjà pris (compose local lancé ?)"
 WORK=$(mktemp -d)  # dump et jeton de test, hors du dépôt, effacés à la fin
 trap '$DC down -v 2>/dev/null; rm -rf "$WORK"' EXIT
 
