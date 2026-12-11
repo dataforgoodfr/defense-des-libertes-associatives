@@ -11,60 +11,60 @@ Back-office de saisie et de qualification des cas, déployé sur Clever Cloud
 - `.env.example` : les variables à définir sur l'app.
 - `docker-compose.yaml` : test local contre un PostgreSQL 18.
 - `SAUVEGARDE.md` et `test-restauration.sh` : sauvegardes, restauration et test local de restauration.
-- `PERMISSIONS.md` et `postgres/` : prototype local des droits SMA et OLA, et questions avant la production.
+- `PERMISSIONS.md` et `postgres/` : droits Administrateur et Partenaire, testés en local, et questions avant la production.
 
 NocoDB stocke tout dans PostgreSQL : ses propres tables (`nc_*`, dans `public`) et
-une table de données par schéma de base (un schéma par base NocoDB). Les projets SMA et
-OLA lisent une base à part (voir plus bas). Rien n'est
+une table de données par schéma de base (un schéma par base NocoDB). Les projets Administrateur et
+Partenaire lisent le schéma `cas` de cette même base (voir plus bas). Rien n'est
 écrit sur le disque de l'app, qui est effacé à chaque redéploiement.
 
 ## Tester en local
 
 ```sh
 docker compose -f nocodb/docker-compose.yaml up --build
-# http://localhost:8080 ; arrêter et tout effacer, y compris la base cas_libertes :
+# http://localhost:8080 ; arrêter et tout effacer, y compris le schéma cas :
 docker compose -f nocodb/docker-compose.yaml down -v
 ```
 
-## Droits SMA et OLA : le fonctionnement
+## Droits Administrateur et Partenaire : le fonctionnement
 
-En local seulement pour l'instant ; la production attend les réponses aux questions de [PERMISSIONS.md](PERMISSIONS.md).
+Testé en local, avec un utilisateur propriétaire de la base qui a l'attribut `CREATEROLE`, comme celui de l'add-on une fois l'attribut accordé par le support Clever Cloud. La production attend encore les réponses aux questions de [PERMISSIONS.md](PERMISSIONS.md).
 
-NocoDB gratuit ne sait pas limiter les droits par fiche. C'est donc PostgreSQL qui les applique, et chaque organisation a son projet et son utilisateur PostgreSQL :
+NocoDB gratuit ne sait pas limiter les droits par table ni par champ. C'est donc PostgreSQL qui les applique, et chaque rôle a son projet et son utilisateur PostgreSQL :
 
-| Organisation | Projet NocoDB | Utilisateur PostgreSQL | Droits |
+| Rôle | Projet NocoDB | Utilisateur PostgreSQL | Droits |
 |---|---|---|---|
-| SMA | Cas SMA | `sma` | Tout modifier, valider |
-| OLA | Cas OLA | `ola` | Modifier ses fiches non validées, choisir dans les tables de référence |
+| Administrateur | Administrateur | `administrateur` | Tout lire, créer, modifier et supprimer, valider |
+| Partenaire | Partenaire | `partenaire` | Créer, modifier et supprimer tous les cas et leurs fiches liées, sauf passer un cas à « Validé » ; choisir dans les tables de référence |
 
-- **Une seule base de données**, `cas_libertes` : les deux projets sont deux connexions aux mêmes tables. Un cas modifié dans l'un est modifié dans l'autre.
-- **Un projet et un utilisateur par organisation**, pas par personne. Chaque membre a son compte NocoDB, « Editor » de son seul projet. L'admin est propriétaire des deux.
-- **Les tables et les droits** sont en SQL dans `postgres/schema.sql`. **Les titres** affichés sont dans `postgres/configure_nocodb.py`.
+- **Un schéma `cas`** dans la base de NocoDB, l'unique base de l'add-on : les deux projets sont deux connexions aux mêmes tables. Un cas modifié dans l'un est modifié dans l'autre. Les deux utilisateurs n'ont aucun droit hors de `cas`, donc ni sur les comptes et jetons de NocoDB ni sur ses autres projets. Une seule sauvegarde couvre tout.
+- **Un projet et un utilisateur par rôle**, pas par personne ni par organisation. Chaque membre a son compte NocoDB, « Editor » du seul projet de son rôle. L'admin NocoDB est propriétaire des deux.
+- **Les tables et les droits** sont en SQL dans `postgres/schema.sql`, les droits dans sa section « PERMISSIONS ». **Les titres** affichés sont dans `postgres/configure_nocodb.py`.
 
 ### Installer
 
-Il faut Docker, Python 3.12 et curl.
+Il faut Python 3.12, curl et psql. Les scripts se connectent à PostgreSQL de l'extérieur, avec l'URI de l'utilisateur propriétaire de la base (`POSTGRESQL_ADDON_URI`), en local comme sur Clever Cloud.
 
-1. Lancer NocoDB et créer le compte admin sur http://localhost:8080.
-   ```sh
-   docker compose -f nocodb/docker-compose.yaml up -d --build
-   ```
-   Au tout premier démarrage, attendre une dizaine de secondes de plus avant l'étape 4.
-2. Copier `.env.example` en `.env` dans `nocodb/` et y ajouter les lignes suivantes. Le jeton est celui de l'admin (avatar, « Account settings », « Tokens »).
+1. Lancer NocoDB et créer le compte admin.
+   - En local : `docker compose -f nocodb/docker-compose.yaml up -d --build`, puis http://localhost:8080. PostgreSQL est publié sur `127.0.0.1:5433`.
+   - Sur Clever Cloud : l'app `nocodb-sma`. L'utilisateur de l'add-on doit avoir l'attribut `CREATEROLE` (`SELECT rolcreaterole FROM pg_roles WHERE rolname = current_user`), accordé par le support.
+2. Écrire le fichier d'environnement, hors du dépôt pour la production (par exemple `~/.config/d4g/nocodb-prod.env`, nommé par `NOCODB_ENV`), ou `nocodb/.env` en local. Le jeton est celui de l'admin (avatar, « Account settings », « Tokens »).
    ```
    NOCODB_URL=http://localhost:8080
    NOCODB_TOKEN=...
+   NOCODB_DB_HOST=postgres:5432   # en local seulement : le nom sous lequel NocoDB joint PostgreSQL
    ```
-3. Créer la base, les utilisateurs PostgreSQL, les droits, les valeurs de référence et les communes. Les mots de passe sont générés dans `nocodb/.env`.
+3. Créer le schéma, les utilisateurs PostgreSQL, les droits, les valeurs de référence et les communes. Les mots de passe d'`administrateur` et `partenaire` sont générés dans le fichier d'environnement : le garder, il sert aussi après une restauration.
    ```sh
+   read -rs POSTGRESQL_ADDON_URI && export POSTGRESQL_ADDON_URI   # en local : postgresql://nocodb:nocodb@127.0.0.1:5433/nocodb
    python3 nocodb/postgres/installer.py
    ```
 4. Créer les deux projets, les connecter et mettre les titres en français.
    ```sh
    python3 nocodb/postgres/configure_nocodb.py
    ```
-5. Créer un compte par membre (« Sign up »), puis l'ajouter comme « Editor » à son projet, et à lui seul.
-6. Vérifier les droits avec un compte de test par projet, voir [PERMISSIONS.md](PERMISSIONS.md#installer-en-local). Le test ferme les sessions ouvertes de ces deux comptes.
+5. Créer un compte par membre (« Sign up »), puis l'ajouter comme « Editor » au projet de son rôle, et à lui seul.
+6. Vérifier les droits avec un compte de test par projet, voir [PERMISSIONS.md](PERMISSIONS.md#installer). Le test ferme les sessions ouvertes de ces deux comptes.
    ```sh
    python3 nocodb/postgres/test_droits.py
    ```
@@ -73,21 +73,15 @@ Il faut Docker, Python 3.12 et curl.
 
 Les tables ne se modifient pas depuis NocoDB, mais en SQL, dans cet ordre :
 
-1. **Sauvegarder** la base `cas_libertes`.
-   ```sh
-   umask 077 && mkdir -p ~/sauvegardes-sma
-   docker compose -f nocodb/docker-compose.yaml exec -T postgres \
-     pg_dump -U nocodb -Fc cas_libertes > ~/sauvegardes-sma/cas_libertes-$(date +%F-%H%M).dump
-   ```
+1. **Sauvegarder** la base, comme dans [SAUVEGARDE.md](SAUVEGARDE.md#faire-un-dump-à-la-main).
 2. **Écrire la migration** et reporter le même changement dans `schema.sql`. `schema.sql` ne sert qu'à créer une base neuve, il ne met pas à jour une base existante.
 3. **L'appliquer** en une seule transaction :
    ```sh
-   docker compose -f nocodb/docker-compose.yaml exec -T postgres \
-     psql -U nocodb -d cas_libertes -v ON_ERROR_STOP=1 -1 < migration.sql
+   docker run --rm -i -e POSTGRESQL_ADDON_URI -e PGOPTIONS='-c search_path=cas' postgres:18 \
+     sh -c 'psql -v ON_ERROR_STOP=1 -1 "$POSTGRESQL_ADDON_URI"' < migration.sql
    ```
    Pour une nouvelle table, inclure dans la migration :
-   - ses droits (`GRANT SELECT … TO sma, ola`, plus l'écriture si besoin). **Sans droits, NocoDB ne voit pas la table** ;
-   - ses triggers, si l'OLA peut y écrire, sur le modèle de `schema.sql`. **Sans eux, l'OLA pourrait modifier les fiches du SMA.**
+   - ses droits, dans la section « PERMISSIONS » de `schema.sql` : `SELECT` pour les deux rôles, l'écriture pour `administrateur`, et pour `partenaire` seulement si ce n'est pas une table de référence. **Sans droits, NocoDB ne voit pas la table**.
 4. **Mettre à jour les projets**, section suivante.
 5. **Compléter `test_droits.py`** pour les nouvelles tables, puis le lancer.
 
@@ -97,7 +91,7 @@ Il n'y a pas encore d'outil de migration : l'ordre et l'historique des migration
 
 NocoDB ne voit pas seul les changements faits en SQL. Après chaque migration :
 
-1. **Synchroniser les métadonnées** de la source `cas_libertes` **dans chacun des deux projets**, depuis l'interface avec le compte admin (réglages du projet, bases externes). Un jeton d'API n'en a pas le droit.
+1. **Synchroniser les métadonnées** de la source `cas` **dans chacun des deux projets**, depuis l'interface avec le compte admin (réglages du projet, bases externes). Un jeton d'API n'en a pas le droit.
 2. **Ajouter les titres français** des nouveaux champs, liens et tables dans `FIELD_TITLES`, `LINK_TITLES` et `TABLE_TITLES` de `configure_nocodb.py`. Une nouvelle table absente de `TABLE_TITLES` arrête le script.
 3. **Relancer le script**. Il ne change que ce qui diffère.
    ```sh
@@ -115,9 +109,9 @@ NocoDB ne voit pas seul les changements faits en SQL. Après chaque migration :
 
 Types à utiliser : `varchar` (texte court), `text` (texte long), `enum` (liste), `date`, `boolean`, clé étrangère (lien). Éviter les colonnes `created_at` et `updated_at`, et `NOT NULL` sur une colonne remplie par un trigger (voir PERMISSIONS.md).
 
-### Ajouter une organisation
+### Ajouter une organisation partenaire
 
-Un nouvel utilisateur PostgreSQL, sa valeur dans l'enum `proprietaire`, ses droits, son projet dans `PROJECTS`, et **une révision des triggers**, qui ne connaissent que `sma` et `ola` : un autre utilisateur ayant le droit d'écrire ne serait pas limité.
+Rien à changer dans la base : ses membres rejoignent le projet « Partenaire » comme « Editor ». Un nouveau rôle, lui, demande un utilisateur PostgreSQL, ses droits, son projet dans `PROJECTS`, et une révision de `garde_validation()`, qui ne limite que `partenaire`.
 
 ## Premier déploiement
 

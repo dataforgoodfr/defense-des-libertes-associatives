@@ -1,28 +1,48 @@
-"""Create the case database in the local compose PostgreSQL: roles, schema.sql, then every commune of the 18 regions
+"""Create the case schema "cas" in NocoDB's PostgreSQL database: roles, schema.sql, then every commune of the 18 regions
 (public API geo.api.gouv.fr).
 
+    read -rs POSTGRESQL_ADDON_URI && export POSTGRESQL_ADDON_URI   # paste the add-on's URI, nothing is echoed
     python3 nocodb/postgres/installer.py
+    python3 nocodb/postgres/installer.py --droits   # after a restore with --no-privileges: roles and GRANTs only
 
-Stops if the database already exists: it never overwrites data. Passwords come from the env file (see client.py):
-CAS_SMA_PASSWORD and CAS_OLA_PASSWORD, generated there on the first run.
+Connects from outside like any client, with the add-on's credentials: the user that owns NocoDB's database, with the
+CREATEROLE attribute. POSTGRESQL_ADDON_URI comes from the environment, or else from the env file (see client.py).
+Needs psql. Stops if the schema already exists: it never overwrites data. The roles' passwords come from the env file,
+CAS_ADMINISTRATEUR_PASSWORD and CAS_PARTENAIRE_PASSWORD, generated there on the first run.
 """
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlsplit
 
-from client import ENV, NOCODB, norm, read_env
+from client import ENV, norm, read_env
 
-DB = "cas_libertes"
+SCHEMA = "cas"
+SQL = Path(__file__).parent / "schema.sql"
 GEO_URL = "https://geo.api.gouv.fr/communes?fields=nom,code,departement,region,centre&format=json"
 
 
-def psql(sql, db=DB):
-    p = subprocess.run(["docker", "compose", "-f", str(NOCODB / "docker-compose.yaml"), "exec", "-T", "postgres",
-                        "psql", "-U", "nocodb", "-d", db, "-qtA", "-v", "ON_ERROR_STOP=1"],
-                       input=sql, text=True, capture_output=True)
+def connection():
+    """libpq variables from the add-on's URI: the password never shows on a command line."""
+    uri = os.environ.get("POSTGRESQL_ADDON_URI") or read_env(ENV).get("POSTGRESQL_ADDON_URI")
+    if not uri:
+        sys.exit("POSTGRESQL_ADDON_URI manquant (environnement ou fichier d'environnement).")
+    u = urlsplit(uri)
+    env = {"PGHOST": u.hostname, "PGPORT": str(u.port or 5432), "PGUSER": unquote(u.username or ""),
+           "PGPASSWORD": unquote(u.password or ""), "PGDATABASE": u.path.lstrip("/"),
+           "PGOPTIONS": f"-c search_path={SCHEMA}"}
+    if "sslmode" in parse_qs(u.query):
+        env["PGSSLMODE"] = parse_qs(u.query)["sslmode"][0]
+    return env
+
+
+def psql(sql):
+    p = subprocess.run(["psql", "-X", "-qtA", "-v", "ON_ERROR_STOP=1"], input=sql, text=True, capture_output=True,
+                       env={**os.environ, **connection()})
     if p.returncode:
         sys.exit(f"psql: {p.stderr.strip()[:800]}")
     return p.stdout.strip()
@@ -54,18 +74,28 @@ def communes():
     return "INSERT INTO commune (nom, code_insee, departement, latitude, longitude, region_id) VALUES\n" + ",\n".join(rows)
 
 
-def main():
-    if psql(f"SELECT 1 FROM pg_database WHERE datname = '{DB}'", "nocodb"):
-        sys.exit(f"La base {DB} existe déjà, rien n'a été modifié.")
-    roles = "".join(
+def roles():
+    # CREATE ROLE's defaults: no superuser, no CREATEDB, no CREATEROLE. Only a superuser may even restate them.
+    psql("".join(
         f"DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{r}') THEN CREATE ROLE {r}; END IF; END $$;\n"
-        f"ALTER ROLE {r} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '{password(f'CAS_{r.upper()}_PASSWORD')}';\n"
-        for r in ("sma", "ola"))
-    psql(roles, "nocodb")
-    psql(f"CREATE DATABASE {DB}", "nocodb")
-    # NocoDB's own database (accounts, tokens) is out of reach of both roles.
-    psql(f"REVOKE ALL ON DATABASE nocodb, postgres, {DB} FROM PUBLIC; GRANT CONNECT ON DATABASE {DB} TO sma, ola", "nocodb")
-    psql("BEGIN;\n" + (Path(__file__).parent / "schema.sql").read_text() + "COMMIT;")
+        f"ALTER ROLE {r} LOGIN PASSWORD '{password(f'CAS_{r.upper()}_PASSWORD')}';\n"
+        for r in ("administrateur", "partenaire")))
+
+
+def main():
+    exists = psql(f"SELECT 1 FROM pg_namespace WHERE nspname = '{SCHEMA}'")
+    if "--droits" in sys.argv:
+        if not exists:
+            sys.exit(f"Le schéma {SCHEMA} n'existe pas : restaurer le dump d'abord.")
+        roles()
+        grants = re.findall(r"^GRANT [^;]*;", SQL.read_text(), re.M)  # the PERMISSIONS section of schema.sql
+        psql("BEGIN;\n" + "\n".join(grants) + "\nCOMMIT;")
+        print(f"rôles et {len(grants)} GRANT appliqués")
+        return
+    if exists:
+        sys.exit(f"Le schéma {SCHEMA} existe déjà, rien n'a été modifié.")
+    roles()
+    psql("BEGIN;\n" + SQL.read_text() + "COMMIT;")
     psql(communes())
     print(psql("SELECT count(*) || ' communes, ' || (SELECT count(*) FROM region) || ' régions' FROM commune"))
 

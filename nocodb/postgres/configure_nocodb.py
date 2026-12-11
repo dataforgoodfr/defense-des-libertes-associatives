@@ -1,15 +1,18 @@
-"""Create the SMA and OLA projects in the local NocoDB and make them usable: titles, display values, hidden tables.
+"""Create the Administrateur and Partenaire projects in NocoDB and make them usable: titles, display values, hidden tables.
 
     python3 nocodb/postgres/configure_nocodb.py
 
-Run after installer.py, with an admin token. Rerunnable: what already matches is left alone.
+Run after installer.py, with an admin token and the same POSTGRESQL_ADDON_URI. Each project connects to schema "cas" of
+that database as its role. NOCODB_DB_HOST (host:port) replaces the URI's host where NocoDB reaches PostgreSQL by
+another name: postgres:5432 in the local compose. Rerunnable: what already matches is left alone.
 """
 import sys
 import time
 
 from client import ENV, Client, read_env
+from installer import SCHEMA, connection
 
-PROJECTS = {"sma": "Cas SMA", "ola": "Cas OLA"}
+PROJECTS = {"administrateur": "Administrateur", "partenaire": "Partenaire"}
 TABLE_TITLES = {
     "cas": "Cas", "cas_auteur": "Auteurs", "cas_organisation": "Recensements", "source": "Sources",
     "structure": "Structures", "commune": "Communes", "region": "Régions", "type_entrave": "Types d'entrave",
@@ -19,7 +22,7 @@ TABLE_TITLES = {
 }
 FIELD_TITLES = {
     "titre": "Titre", "description": "Description", "annee": "Année", "mois": "Mois", "jour": "Jour",
-    "statut": "Statut", "mediatise": "Médiatisé", "proprietaire": "Propriétaire", "detail_auteur": "Détail de l'auteur",
+    "statut": "Statut", "mediatise": "Médiatisé", "detail_auteur": "Détail de l'auteur",
     "role": "Rôle", "date_recensement": "Date de recensement", "url": "Lien", "media": "Média",
     "date_publication": "Date de publication", "type": "Type", "nom": "Nom", "est_association": "Est une association",
     "code_insee": "Code INSEE", "departement": "Département", "latitude": "Latitude", "longitude": "Longitude",
@@ -45,16 +48,18 @@ def project(c, role, secrets):
         base = c.write("POST", "/api/v2/meta/bases", {"title": title}, f"create project {title}")
     path = f"/api/v2/meta/bases/{base['id']}"
     sources = c.get(f"{path}/sources")["list"]
-    source = next((s for s in sources if s.get("alias") == "cas_libertes"), None)
+    source = next((s for s in sources if s.get("alias") == SCHEMA), None)
     if source is None:
+        db = connection()
+        host, port = (secrets.get("NOCODB_DB_HOST") or f"{db['PGHOST']}:{db['PGPORT']}").rsplit(":", 1)
         c.write("POST", f"{path}/sources", {
-            "alias": "cas_libertes", "type": "pg", "is_schema_readonly": True,
+            "alias": SCHEMA, "type": "pg", "is_schema_readonly": True,
             "inflection_column": "none", "inflection_table": "none",
-            "config": {"client": "pg", "searchPath": ["public"], "connection": {
-                "host": "postgres", "port": "5432", "user": role, "database": "cas_libertes",
+            "config": {"client": "pg", "searchPath": [SCHEMA], "connection": {
+                "host": host, "port": port, "user": role, "database": db["PGDATABASE"],
                 "password": secrets[f"CAS_{role.upper()}_PASSWORD"]}}}, f"{title}: connect as {role}")
     for _ in range(60):
-        source = next((s for s in c.get(f"{path}/sources")["list"] if s.get("alias") == "cas_libertes"), None)
+        source = next((s for s in c.get(f"{path}/sources")["list"] if s.get("alias") == SCHEMA), None)
         if source:
             tables = c.get(f"{path}/{source['id']}/tables")["list"]
             if len(tables) >= TABLES:

@@ -1,8 +1,8 @@
 # Sauvegarder et restaurer la base NocoDB
 
-NocoDB garde tout dans l'add-on PostgreSQL `postgres-nocodb-sma` : ses propres tables (comptes, jetons, métadonnées des bases) et les cas. Sauvegarder cette seule base suffit donc à tout retrouver. Le schéma se reconstruit (`postgres/schema.sql`), mais pas les données.
+NocoDB garde tout dans l'add-on PostgreSQL `postgres-nocodb-sma` : ses propres tables (comptes, jetons, métadonnées des bases) et les cas, y compris le schéma `cas` des droits Administrateur et Partenaire. Sauvegarder cette seule base suffit donc à retrouver les données. Le schéma se reconstruit (`postgres/schema.sql`), mais pas les données.
 
-Ceci décrit la production actuelle. Le prototype des droits SMA et OLA ([PERMISSIONS.md](PERMISSIONS.md)) met les cas dans une seconde base, `cas_libertes` : sa sauvegarde est testée en local ci-dessous, mais la procédure de production ne la couvre pas encore.
+Les utilisateurs `administrateur` et `partenaire` ([PERMISSIONS.md](PERMISSIONS.md)), eux, ne sont dans aucun dump, et la restauration ci-dessous écarte les droits : l'étape 3 les remet.
 
 Un dump contient les cas, donc des données personnelles, et l'URI de l'add-on contient son mot de passe. Ni l'un ni l'autre n'entre dans le dépôt, même temporairement : un fichier retiré reste dans l'historique git. Les dumps restent hors du dépôt, de préférence sur un disque chiffré, et sont supprimés quand ils ne servent plus.
 
@@ -63,12 +63,20 @@ docker run --rm -e POSTGRESQL_ADDON_URI postgres:18 \
 
    Pour la base de `docker-compose.yaml` lancée en local : `CIBLE_URI=postgresql://nocodb:nocodb@postgres:5432/nocodb`, et `--network nocodb_default` dans le second `docker run`, avant de démarrer le service `nocodb`.
 
-3. Faire pointer l'app sur la base restaurée, sans laisser l'ancienne liée : `start-clever.sh` lit les variables `POSTGRESQL_ADDON_*`, et avec deux add-ons liés NocoDB pourrait redémarrer sur l'ancienne base. Deux façons :
+3. Si le schéma `cas` existe, remettre ses utilisateurs et leurs droits avec `installer.py --droits` (voir [README.md](README.md#installer)). Il faut l'URI de la base restaurée, dont l'utilisateur doit avoir `CREATEROLE`, et le fichier d'environnement où `installer.py` a écrit les mots de passe : les projets NocoDB les ont gardés.
+
+   ```sh
+   read -rs POSTGRESQL_ADDON_URI && export POSTGRESQL_ADDON_URI  # URI de la base restaurée
+   NOCODB_ENV=~/.config/d4g/nocodb-prod.env python3 nocodb/postgres/installer.py --droits
+   ```
+
+   Vers un nouvel add-on, l'hôte change : dans chaque projet (Administrateur et Partenaire), modifier la connexion de la source `cas` pour y mettre l'hôte, le port et la base du nouvel add-on. Pas encore essayé.
+4. Faire pointer l'app sur la base restaurée, sans laisser l'ancienne liée : `start-clever.sh` lit les variables `POSTGRESQL_ADDON_*`, et avec deux add-ons liés NocoDB pourrait redémarrer sur l'ancienne base. Deux façons :
    - délier l'ancien add-on (`clever service unlink-addon postgres-nocodb-sma`), puis lier le nouveau (`clever service link-addon <nouvel-add-on>`) ;
    - ou définir `NC_DB` vers la base restaurée : `start-clever.sh` l'utilise en priorité sur les variables de l'add-on. NocoDB attend son propre format, pas une URI `postgresql://` : `pg://HÔTE:PORT?u=UTILISATEUR&p=MOT_DE_PASSE&d=BASE`, mot de passe encodé pour une URL (voir `start-clever.sh`).
 
    Puis `clever restart`, et vérifier dans NocoDB que les derniers cas saisis avant la sauvegarde sont là.
-4. Garder le même `NC_AUTH_JWT_SECRET`. S'il change, les comptes restent valides mais chacun doit se reconnecter.
+5. Garder le même `NC_AUTH_JWT_SECRET`. S'il change, les comptes restent valides mais chacun doit se reconnecter.
 
 Qui peut restaurer : toute personne membre de l'organisation SMA sur Clever Cloud avec les droits sur l'app et l'add-on. La liste de ces personnes reste à fixer.
 
@@ -77,36 +85,36 @@ Qui peut restaurer : toute personne membre de l'organisation SMA sur Clever Clou
 `test-restauration.sh` rejoue une perte complète de la base sur un NocoDB local jetable, à partir de `docker-compose.yaml` (même image que sur Clever Cloud, PostgreSQL 18). Il tourne comme un projet compose séparé (`test-restauration`), avec son propre volume, et écrit le dump dans un dossier temporaire hors du dépôt, effacé à la fin.
 
 ```sh
-sh nocodb/test-restauration.sh   # Docker et python3 requis, port 8080 libre
+sh nocodb/test-restauration.sh   # Docker, psql et python3 requis, ports 8080 et 5433 libres (sinon NOCODB_PORT, POSTGRES_PORT)
 ```
 
 Le script :
 
-1. démarre une instance neuve, crée un compte administrateur et un jeton d'API, lance `installer.py` et `configure_nocodb.py` (base `cas_libertes`, projets SMA et OLA), et ajoute un cas témoin avec un statut (option de liste) et un motif (lien vers une table de référence) ;
-2. arrête NocoDB, compte les lignes de chaque table et fait un `pg_dump` des deux bases, plus un export des rôles `sma` et `ola` ;
+1. démarre une instance neuve, crée un compte administrateur et un jeton d'API, lance `installer.py`, de l'extérieur comme en production, et `configure_nocodb.py` (schéma `cas`, projets Administrateur et Partenaire), et ajoute un cas témoin avec un statut (option de liste) et un motif (lien vers une table de référence) ;
+2. arrête NocoDB, compte les lignes de chaque table et fait un `pg_dump` de la base ;
 3. détruit le volume PostgreSQL ;
-4. restaure les rôles et les deux bases dans un PostgreSQL vide, recompte les lignes, puis démarre NocoDB dessus. `cas_libertes` est restaurée **sans** `--no-privileges`, pour garder les droits ;
+4. restaure la base dans un PostgreSQL vide avec `--no-privileges`, comme en production, remet les utilisateurs et leurs droits avec `installer.py --droits`, recompte les lignes, puis démarre NocoDB dessus ;
 5. vérifie que :
    - chaque table, tables internes de NocoDB comprises, a le même nombre de lignes avant et après ;
    - une session ouverte avant la perte reste valide ;
    - l'ancien mot de passe ouvre toujours une session ;
    - l'ancien jeton d'API retrouve le cas témoin, avec son statut et son motif ;
-   - le schéma, les triggers et les droits de `cas_libertes` sont identiques ;
-   - les interdictions de l'OLA sont toujours appliquées.
+   - le schéma, les triggers et les droits de `cas` sont identiques ;
+   - les interdictions du partenaire sont toujours appliquées, et aucun des deux utilisateurs ne lit les comptes de NocoDB.
 
 Le script a besoin d'Internet, pour charger les communes depuis geo.api.gouv.fr.
 
-Dernier passage réussi le 2 décembre 2026, avec NocoDB 2026.10.1 :
+Dernier passage réussi le 11 décembre 2026, avec NocoDB 2026.10.1 :
 
 ```
 == 1. instance neuve
 34875 communes, 18 régions
-cas témoin : test-restauration-1796240538 (Statut À valider, motif Religion)
+cas témoin : test-restauration-1797006878 (Statut À valider, motif Religion)
 == 2. sauvegarde
-taille du dump nocodb : 556K
-taille du dump cas_libertes : 684K
+taille du dump : 1.2M
 == 3. sinistre : volume détruit
 == 4. restauration dans un PostgreSQL vide, puis démarrage de NocoDB
+rôles et 4 GRANT appliqués
 == 5. vérifications
 mêmes nombres de lignes dans les 219 tables : OK
 session ouverte avant la perte toujours valide : OK
@@ -114,7 +122,7 @@ connexion avec l'ancien mot de passe : OK
 cas témoin retrouvé avec l'ancien jeton : OK
 option de liste et lien du cas témoin : OK
 schéma, triggers et droits identiques : OK
-droits de l'OLA toujours appliqués : OK
+droits du partenaire toujours appliqués : OK
 == restauration réussie
 ```
 

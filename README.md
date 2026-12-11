@@ -17,7 +17,7 @@ Base des atteintes aux libertés culturelles recensées par le [SMA](https://www
 | Dossier | Contenu |
 |---|---|
 | `nocodb/` | Déploiement de NocoDB sur Clever Cloud et environnement local (voir `nocodb/README.md`) |
-| `nocodb/postgres/` | Schéma SQL de la base des cas, droits SMA et OLA, et scripts d'installation (voir `nocodb/README.md`) |
+| `nocodb/postgres/` | Schéma SQL de la base des cas, droits Administrateur et Partenaire, et scripts d'installation (voir `nocodb/README.md`) |
 | `decisions-architecture/` | Journal des décisions d'architecture (ADR), une par fichier |
 | `lab/` | Travaux du Lab (détection et plaidoyer), un dossier par issue (voir `lab/README.md`) |
 
