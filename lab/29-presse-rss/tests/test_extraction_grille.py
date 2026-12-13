@@ -73,6 +73,39 @@ class TestChamps(unittest.TestCase):
         r = extraire("Concert annulé", "Aucune date.", date=None)
         self.assertEqual(r["champs"]["date_cas"][0], "")
 
+    def test_date_de_proces_ignoree(self):
+        """Cas 445 : le 15 février est la date du procès."""
+        for texte in (
+                "Allan Brunon sera jugé le 15 février pour entrave.",
+                "L'élu devra répondre, le 15 février prochain, de complicité.",
+                "Il est convoqué devant le tribunal correctionnel le 15 février 2027."):
+            r = extraire("Concert interrompu", texte, date="2026-11-20 08:00:00")
+            self.assertEqual(r["champs"]["date_cas"][0], "2026-11-20", texte)
+        r = extraire("Concert interrompu", "Le concert du 18 juillet a été "
+                     "interrompu. L'élu sera jugé le 15 février 2027.",
+                     date="2026-11-20 08:00:00")
+        self.assertEqual(r["champs"]["date_cas"][0], "2026-07-18")
+        # décision de justice sur un concert : la date du concert est gardée
+        r = extraire("Concert interdit", "Le tribunal a suspendu l'arrêté "
+                     "interdisant le concert du 14 juin.")
+        self.assertEqual(r["champs"]["date_cas"][0], "2026-06-14")
+
+    def test_date_audience_et_lieu_long(self):
+        """Cas 350 : le lieu sépare « prévu » de la date, et la date de
+        l'audience n'est pas celle du concert."""
+        r = extraire("Queen Forever annulé", "Le spectacle, prévu au théâtre "
+                     "antique d'Orange (Vaucluse) le 4 septembre, est annulé. "
+                     "L'audience devant le tribunal administratif de Nîmes "
+                     "est prévue le 27 juillet.", date="2026-07-17 12:57:50")
+        self.assertEqual(r["champs"]["date_cas"][0], "2026-09-04")
+
+    def test_date_evenement_passe_reporte(self):
+        """Cas 82 : édition d'avril reportée, article de juillet."""
+        r = extraire("Festival annulé", "Le festival devait initialement se "
+                     "tenir du 28 avril au 2 mai avant d'être reporté.",
+                     date="2026-07-03 17:53:49")
+        self.assertEqual(r["champs"]["date_cas"][0], "2026-04-28")
+
     def test_communes_et_homonymes(self):
         lignes = [(1, "38185", "Grenoble"), (2, "84087", "Orange")]
         r = extraire("Grenoble : le maire annule le concert", lignes=lignes)

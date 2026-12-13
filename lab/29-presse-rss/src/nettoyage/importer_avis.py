@@ -14,8 +14,8 @@ leurs colonnes :
      avis ...         1 (cas) ou 0 (pas un cas) ; vide = ligne ignorée
      justification    lue seulement pour --sans-a-confirmer
 
-2. Export détaillé du rapport export_cas (export_cas_detail.csv ;
-   l'export simple export_cas.csv n'a pas les colonnes de validation),
+2. Export détaillé du rapport export_cas (export_article_detail.csv ;
+   l'export simple export_article.csv n'a pas les colonnes de validation),
    pour reporter dans une base les
    validations d'une autre (base restaurée depuis une sauvegarde plus
    ancienne, par exemple). Les deux formats sont lus : une ligne par
@@ -60,7 +60,7 @@ lignes « à confirmer » écartées.
 Usage :
   uv run python src/nettoyage/importer_avis.py output/priorites_avis.csv
   uv run python src/nettoyage/importer_avis.py output/priorites_avis.csv --appliquer
-  uv run python src/nettoyage/importer_avis.py output/export_cas_detail.csv
+  uv run python src/nettoyage/importer_avis.py output/export_article_detail.csv
 """
 
 import argparse

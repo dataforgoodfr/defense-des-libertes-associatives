@@ -2,6 +2,33 @@
 
 Notes de version reprises des en-têtes des scripts, pour garder la trace des choix faits au fil du prototype. Les en-têtes ne décrivent plus que le fonctionnement actuel ; le suivi daté est dans `docs/progress.md`.
 
+## Dates : audience, lieu long, événement reporté (13/12/2026)
+
+extraction_grille v1.11 : « l'audience devant le tribunal… est prévue le »
+reconnue comme date de procès ; jusqu'à 8 mots (5 avant) entre « prévu »
+et la date, dans la même phrase ; « devait se tenir du 28 avril au 2 mai
+avant d'être reporté » : année passée, et non la suivante.
+
+## Dates de procès, date proposée par groupe (13/12/2026)
+
+extraction_grille v1.10 : la date d'un procès à venir (« sera jugé
+le… ») n'est plus prise pour date_cas. rapports_validation v2.23 :
+colonne date_groupe_proposee (export_article.csv et
+export_article_detail.csv), date commune proposée aux cas d'un même
+groupe, sans modifier date_cas ; groupe_doublon ajouté à l'export simple.
+
+## Doublons : groupes par lien moyen (13/12/2026)
+
+doublons v2.0 : les groupes ne sont plus formés de proche en proche par
+les paires d'au moins 70, mais par lien moyen (score moyen d'au moins 40
+entre tous les cas). Jamais réunis : dates à plus de 180 jours, décisions
+de collectivités de niveau différent (commune, département, région),
+paire jugée « différent ». Écart de dates : le plus petit entre dates de
+référence et premières publications. rapports_validation v2.22 : fichiers
+du rapport export_cas renommés export_article.csv,
+export_article_detail.csv, export_article_doublons.csv ; les paires
+d'anciens calculs sans avis ne sont plus exportées.
+
 ## Pages lues vides (08/12/2026)
 
 poller v0.17.3 : contenu.py ne prend plus <html>, <body>, <main> ni les

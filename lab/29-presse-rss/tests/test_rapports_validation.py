@@ -525,7 +525,7 @@ class TestRapportsValidation(unittest.TestCase):
         conn.commit()
         conn.close()
 
-        sortie_csv = os.path.join(self.dossier.name, "export_cas.csv")
+        sortie_csv = os.path.join(self.dossier.name, "export_article.csv")
         rc, sortie = commun.lancer_py(
             "rapports/rapports_validation.py", "--db", self.db,
             "--rapport", "export_cas", "--sortie", sortie_csv)
@@ -544,7 +544,7 @@ class TestRapportsValidation(unittest.TestCase):
                           simple[s["cas_flag_reel_source"]], simple[s["cas_sma"]]),
                          ("", "1", "1"))
         # export détaillé, à côté
-        entetes, lignes = lire_csv(os.path.join(self.dossier.name, "export_cas_detail.csv"))
+        entetes, lignes = lire_csv(os.path.join(self.dossier.name, "export_article_detail.csv"))
         c = {e: i for i, e in enumerate(entetes)}
         self.assertEqual(len(lignes), 2)
         ligne = next(x for x in lignes if x[c["cas_id"]] == str(cas1))

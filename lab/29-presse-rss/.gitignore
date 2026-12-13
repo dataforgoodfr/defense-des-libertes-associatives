@@ -6,6 +6,7 @@
 data/
 output/
 monitoring/
+input/
 
 # requêtes SQL du travail : du code, sans aucune donnée (versionnées
 # malgré la règle *.sql de la racine)

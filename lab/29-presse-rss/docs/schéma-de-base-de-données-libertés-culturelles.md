@@ -151,7 +151,8 @@ dernier affinage.
 événement : `cas_id_1` < `cas_id_2` (unique), `groupe`,
 `cas_principal_propose`, `score` (0-100), `indices` (lisible) et
 `indices_json`, `donnees_manquantes`, `methode`, `date_calcul_utc`,
-`au_seuil` (0 : plus au seuil au dernier calcul). Écrites par le rapport
+`au_seuil` (0 : plus au seuil au dernier calcul ; exportée seulement avec
+un avis ou un commentaire). Écrites par le rapport
 `doublons_probables`. Avis jamais modifiés par le rapport : `avis`
 (doublon / différent / incertain), `commentaire`, `date_avis_utc` (relecture
 humaine, NocoDB) ; `avis_auto`, `justification_auto`, `moteur_avis_auto`,

@@ -124,7 +124,7 @@ class TestImporterExportCas(unittest.TestCase):
                      "(21, 'https://p/21', 'Autre article sans rapport')")
         conn.commit()
         conn.close()
-        self.fichier = os.path.join(self.dossier.name, "export_cas.csv")
+        self.fichier = os.path.join(self.dossier.name, "export_article.csv")
         with open(self.fichier, "w", encoding="utf-8-sig", newline="") as f:
             w = csv.writer(f, delimiter=";")
             w.writerow(self.ENTETE)

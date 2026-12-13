@@ -528,9 +528,9 @@ uv run python src/rapports/rapports_validation.py --rapport corrections_manuelle
 uv run python src/rapports/rapports_validation.py --rapport priorites --avec-texte  # articles à valider, avec résumé et texte, pour relecture
 uv run python src/nettoyage/importer_avis.py output/priorites_avis.csv               # reporter les avis du fichier relu (simulation)
 uv run python src/nettoyage/importer_avis.py output/priorites_avis.csv --appliquer   # ... puis écriture dans cas_flag_reel
-uv run python src/nettoyage/importer_avis.py export_cas.csv                        # base restaurée : reprendre les validations d'un export_cas (simulation)
+uv run python src/nettoyage/importer_avis.py export_article_detail.csv                 # base restaurée : reprendre les validations d'un export_cas (simulation)
 uv run python src/rapports/rapports_validation.py --rapport etat_medias         # médias qui marchent bien ou non (flux, pages, cas)
-uv run python src/rapports/rapports_validation.py --rapport export_cas          # une ligne par cas : export_cas.csv (simple : cas, provenance, doublon possible), export_cas_detail.csv (complet), export_cas_doublons.csv (paires) ; doublons recalculés d'abord
+uv run python src/rapports/rapports_validation.py --rapport export_cas          # une ligne par cas : export_article.csv (simple : cas, provenance, doublon possible), export_article_detail.csv (complet), export_article_doublons.csv (paires) ; doublons recalculés d'abord
 uv run python src/rapports/rapports_validation.py --rapport doublons_probables  # cas qui décrivent sans doute le même événement ; paires écrites dans la table cas_doublons, avis (NocoDB) conservés
 uv run python src/rapports/rapports_validation.py --rapport export_doublons     # table cas_doublons + champs des deux cas (CSV) et dossiers JSON par paire (.jsonl)
 uv run python src/rapports/rapports_validation.py --rapport communes_a_verifier # communes douteuses des cas (homonymes, prénoms pris pour un lieu), après chaque rescorage

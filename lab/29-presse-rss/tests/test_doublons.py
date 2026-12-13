@@ -233,27 +233,94 @@ class TestRapportDoublons(unittest.TestCase):
         self.assertIn("1 avec un avis humain", sortie)
         self.assertIn("1 doublon(s) (100 %)", sortie)
 
+    def test_export_sans_anciens_calculs(self):
+        """Une paire sortie du seuil n'est plus exportée, sauf avec un avis."""
+        self.lancer()
+        self._avis(4, 5, "incertain")
+        self.lancer("--seuil-doublon", "101")
+        sortie_csv = os.path.join(self.dossier.name, "export.csv")
+        rc, sortie = commun.lancer_py(
+            "rapports/rapports_validation.py", "--db", self.db,
+            "--rapport", "export_doublons", "--sortie", sortie_csv)
+        self.assertEqual(rc, 0, sortie)
+        with open(sortie_csv, encoding="utf-8-sig", newline="") as f:
+            paires = [(lg["cas_id_1"], lg["cas_id_2"])
+                      for lg in csv.DictReader(f, delimiter=";")]
+        self.assertEqual(paires, [("4", "5")])
+        self.assertIn((1, 2), self._table())          # la ligne reste en base
+
     def test_tranche(self):
         self.assertEqual(D.tranche(47), "40-49")
         self.assertEqual(D.tranche(100), "90-100")
 
 
+def cas_test(date_cas, publication, niveau=""):
+    """Cas réduit à ce que le groupement regarde."""
+    return {"date": D.lire_date(date_cas), "date_cas": D.lire_date(date_cas),
+            "niveau": niveau,
+            "dates_articles": [D.lire_date(publication)]}
 
-class TestGroupesPairesSures(unittest.TestCase):
 
-    def test_seules_les_paires_sures_forment_un_groupe(self):
-        """A ~ B à 80 (sûre), B ~ C à 50 (à relire) : groupe {A, B}, C
-        seul ; une paire jugée « doublon » forme un groupe quel que
-        soit son score."""
-        cas = {1: {}, 2: {}, 3: {}, 4: {}, 5: {}}
-        retenues = [(1, 2, 80, [], []), (2, 3, 50, [], []), (4, 5, 45, [], [])]
-        groupes = D.grouper(D.paires_du_groupage(retenues, {}, cas))
-        self.assertIsNotNone(D.groupe_commun(groupes, 1, 2))
-        self.assertIsNone(D.groupe_commun(groupes, 2, 3))
-        self.assertIsNone(D.groupe_commun(groupes, 4, 5))
-        groupes = D.grouper(D.paires_du_groupage(
-            retenues, {(4, 5): ("doublon", "", "")}, cas))
-        self.assertIsNotNone(D.groupe_commun(groupes, 4, 5))
+class TestGroupesLienMoyen(unittest.TestCase):
+
+    def setUp(self):
+        self.cas = {i: cas_test("2026-09-28", "2026-09-28") for i in range(1, 7)}
+
+    def groupes(self, scores, avis=None):
+        groupes, _ = D.former_groupes(scores, avis or {}, self.cas)
+        resultat = {}
+        for cid, g in groupes.items():
+            resultat.setdefault(g, set()).add(cid)
+        return sorted(resultat.values(), key=min)
+
+    def test_paires_moyennes_nombreuses(self):
+        """Affaire dont toutes les paires sont entre 40 et 60 : réunie."""
+        scores = {(1, 2): 50, (1, 3): 46, (2, 3): 45}
+        self.assertEqual(self.groupes(scores), [{1, 2, 3}])
+
+    def test_pas_de_chainage(self):
+        """Une seule paire forte entre deux affaires ne les soude pas."""
+        scores = {(1, 2): 90, (3, 4): 90, (2, 3): 75}
+        self.assertEqual(self.groupes(scores), [{1, 2}, {3, 4}])
+
+    def test_editions_et_collectivites_separees(self):
+        """Rock en Seine : Ville 2025, Région 2025, Région 2026."""
+        self.cas = {1: cas_test("2025-08-20", "2025-07-16", "commune"),
+                    2: cas_test("2025-08-20", "2025-07-10", "commune"),
+                    3: cas_test("2025-08-14", "2025-08-22", "région"),
+                    4: cas_test("2025-08-21", "2025-08-17", "région"),
+                    5: cas_test("2026-08-26", "2026-04-10", "région"),
+                    6: cas_test("2026-08-26", "2026-04-10", "")}
+        scores = {(a, b): 80 for a in range(1, 7) for b in range(a + 1, 7)}
+        self.assertEqual(self.groupes(scores), [{1, 2}, {3, 4}, {5, 6}])
+
+    def test_avis_humains(self):
+        """« doublon » réunit malgré le score et les dates ; « différent »
+        sépare malgré le score."""
+        self.cas[2] = cas_test("2020-01-01", "2020-01-01")
+        avis = {(1, 2): ("doublon", "", ""), (3, 4): ("différent", "", "")}
+        self.assertEqual(self.groupes({(1, 2): 5, (3, 4): 95}, avis), [{1, 2}])
+
+    def test_ecart_dates(self):
+        """Date du spectacle (2027) d'un côté, date de publication de
+        l'autre : l'écart est celui des publications (Amazonia)."""
+        self.assertEqual(D.ecart_dates(cas_test("2027-04-01", "2026-09-28"),
+                                       cas_test("2026-09-29", "2026-09-29")), 1)
+
+    def test_date_proposee(self):
+        """Passeport : le 27 février l'emporte sur le 1er du mois et sur
+        les replis à la date de publication."""
+        groupe = [cas_test(d, p) for d, p in (
+            ("2027-02-01", "2026-06-10"), ("2027-02-01", "2026-06-10"),
+            ("2027-02-27", "2026-06-11"), ("2026-06-20", "2026-06-20"))]
+        self.assertEqual(D.date_proposee(groupe), "2027-02-27")
+        self.assertEqual(D.date_proposee(groupe[3:]), "2026-06-20")
+        self.assertEqual(D.date_proposee([cas_test("", "2026-06-20")]), "")
+
+    def test_niveau_collectivite(self):
+        self.assertEqual([D.niveau_collectivite(n) for n in (
+            "région", "conseil départemental", "nouvelle mairie",
+            "Alexis Michalik", None)], ["région", "département", "commune", "", ""])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-rapports_validation.py v2.12 — rapports CSV de suivi et de validation
+rapports_validation.py v2.23 — rapports CSV de suivi et de validation
 ====================================================================
 
 DFG libertés culturelles. Lit la base (sans rien y écrire) et produit
@@ -58,12 +58,12 @@ Rapports (--rapport, défaut : scoring_details) :
                       sans activité). --depuis / --jusqua limitent les
                       journaux.
   export_cas          les cas identifiés, une ligne par cas, en trois
-                      fichiers : export_cas.csv (simple : champs
+                      fichiers : export_article.csv (simple : champs
                       essentiels, provenance, doublon possible),
-                      export_cas_detail.csv (détaillé : grille,
+                      export_article_detail.csv (détaillé : grille,
                       doublons, articles avec identifiants de jointure,
                       média et flux d'origine, scores et validations),
-                      export_cas_doublons.csv (détail des paires de
+                      export_article_doublons.csv (détail des paires de
                       doublons ; doublons recalculés d'abord).
                       --depuis / --jusqua : date de création du cas.
   nouveaux_cas        simulation sans écriture : cas que le prochain
@@ -78,8 +78,8 @@ Rapports (--rapport, défaut : scoring_details) :
                       dates proches), groupées, avec un cas principal
                       proposé ; paires écrites dans la table
                       cas_doublons (avis conservés) ; groupes formés
-                      seulement par les paires sûres (70 et plus) ou
-                      jugées « doublon ». --seuil-doublon,
+                      par lien moyen (score moyen entre leurs cas)
+                      et paires jugées « doublon ». --seuil-doublon,
                       --seuil-groupe-doublon, --fenetre-jours. Méthode : rapports/doublons.py.
   export_doublons     la table cas_doublons, une ligne par paire, avec
                       les champs des deux cas (dates, communes,
@@ -127,7 +127,7 @@ from rapports import communes as COMMUNES
 from rapports import doublons as DOUBLONS
 from scoring import score_detection as SD
 
-VERSION = "v2.21"
+VERSION = "v2.23"
 
 # préfixe de scores.moteur_version du score v2 (score_detection.py)
 PREFIXE_V2 = "score_detection"
@@ -572,7 +572,7 @@ SQL_VALIDATION_CAS = ("CASE cas_avere WHEN 1 THEN 'avéré' WHEN 0 THEN 'non av�
 # dans le même ordre d'une colonne à l'autre (nb_articles). Colonnes de
 # doublons : paires du cas dans la table cas_doublons (dernier calcul du
 # rapport doublons_probables, paires au seuil) ; le détail de ces paires
-# est écrit à côté (export_cas_doublons.csv, format export_doublons).
+# est écrit à côté (export_article_doublons.csv, format export_doublons).
 # Les colonnes *_id permettent de retrouver chaque ligne dans la base.
 ENTETE_EXPORT_CAS = [
     # cas (grille) et suivi
@@ -586,6 +586,8 @@ ENTETE_EXPORT_CAS = [
     # cas principal proposé, avis humains donnés sur ces paires
     "nb_doublons", "score_doublon_max", "doublons_possibles", "groupe_doublon",
     "cas_principal_propose", "avis_doublons",
+    # date commune proposée au groupe (date_cas n'est jamais modifiée)
+    "date_groupe_proposee",
     # articles du cas (une valeur par article, séparées par « | »)
     "nb_articles",
     # article du cas et jointures
@@ -680,11 +682,11 @@ POS_TITRE_ARTICLE = 31
 
 
 # colonnes de doublons, vides si le cas n'en a pas (ENTETE_EXPORT_CAS)
-SANS_DOUBLON = ["0", "", "", "", "", ""]
+SANS_DOUBLON = ["0", "", "", "", "", "", ""]
 
-# Export simple (export_cas.csv), une ligne par cas : champs essentiels
+# Export simple (export_article.csv), une ligne par cas : champs essentiels
 # du cas, provenance, doublon possible. Le détail complet est
-# export_cas_detail.csv (ENTETE_EXPORT_CAS). Chaque colonne simple est
+# export_article_detail.csv (ENTETE_EXPORT_CAS). Chaque colonne simple est
 # soit une colonne du détail (même nom), soit calculée (validation,
 # doublon_possible). Validations humaines des articles : cas_flag_reel
 # (étiquette pre_source, source) et cas_sma (revue métier de la source),
@@ -700,15 +702,16 @@ ENTETE_EXPORT_CAS_SIMPLE = [
     "date_publication_utc", "pre_source_id", "source_id",
     "score_pre_source", "score_source",
     # doublon possible
-    "doublon_possible", "score_doublon_max", "doublons_possibles"]
+    "doublon_possible", "score_doublon_max", "doublons_possibles",
+    "groupe_doublon", "date_groupe_proposee"]
 VALIDATION_LIBELLE = {"1": "avéré", "0": "pas un cas", "": "à valider"}
 
 
-def chemin_export_detail(chemin_sortie):
-    """Chemin de l'export détaillé, à côté de l'export simple :
-    export_cas.csv -> export_cas_detail.csv."""
+def chemin_a_cote(chemin_sortie, suffixe):
+    """Chemin d'un fichier joint à l'export simple : export_article.csv
+    -> export_article_detail.csv, export_article_doublons.csv."""
     racine, extension = os.path.splitext(chemin_sortie)
-    return f"{racine}_detail{extension or '.csv'}"
+    return f"{racine}_{suffixe}{extension or '.csv'}"
 
 
 def ligne_simple(ligne_detail, index):
@@ -729,7 +732,7 @@ def ligne_simple(ligne_detail, index):
 
 def _doublons_par_cas(conn):
     """{cas_id: [nb, score max, « id (score) ; ... », groupe, principal,
-    avis]} d'après la table cas_doublons (paires au seuil du dernier
+    avis, date proposée au groupe]} d'après la table cas_doublons (paires au seuil du dernier
     calcul, et paires jugées « doublon » par une personne même sous le
     seuil) ; {} sans table."""
     if not BASE.table_existe(conn, "cas_doublons"):
@@ -743,6 +746,12 @@ def _doublons_par_cas(conn):
             paires.setdefault(x, []).append((score, y, avis))
             if groupe and x not in infos:
                 infos[x] = (groupe, principal)
+    cas = DOUBLONS.charger_cas(conn)
+    membres = {}
+    for cas_id, (groupe, _) in infos.items():
+        if cas_id in cas:
+            membres.setdefault(groupe, []).append(cas[cas_id])
+    dates = {g: DOUBLONS.date_proposee(m) for g, m in membres.items()}
     resultat = {}
     for cas_id, liste in paires.items():
         liste.sort(key=lambda p: (-p[0], p[1]))
@@ -752,34 +761,35 @@ def _doublons_par_cas(conn):
             str(len(liste)), str(liste[0][0]),
             " ; ".join(f"{y} ({s})" for s, y, _ in liste),
             groupe or "", principal or "",
-            ", ".join(f"{n} {a}" for a, n in avis.most_common())]
+            ", ".join(f"{n} {a}" for a, n in avis.most_common()),
+            dates.get(groupe, "")]
     return resultat
 
 
 def rapport_export_cas(conn, chemin_sortie):
     """Écrit deux exports des cas (validés ou non), une ligne par cas :
-      * export_cas.csv (chemin_sortie), SIMPLE : champs essentiels du
+      * export_article.csv (chemin_sortie), SIMPLE : champs essentiels du
         cas, provenance (média, URL, type de source, date, ids, scores)
         et doublon possible (ENTETE_EXPORT_CAS_SIMPLE) ;
-      * export_cas_detail.csv à côté, DÉTAILLÉ : champs de la grille,
+      * export_article_detail.csv à côté, DÉTAILLÉ : champs de la grille,
         doublons possibles (table cas_doublons), puis les articles du
         cas (une valeur par article dans chaque cellule, séparées par
         « | ») : identifiants de jointure, média et flux d'origine,
         scores et validations (ENTETE_EXPORT_CAS ; lu par
         nettoyage/importer_avis.py). Lance
     d'abord le calcul des doublons (table cas_doublons à jour, sans
-    écrire doublons_probables.csv). Écrit à côté export_cas_doublons.csv :
+    écrire doublons_probables.csv). Écrit à côté export_article_doublons.csv :
     le détail des paires de doublons de ces cas (format export_doublons). --depuis / --jusqua filtrent sur
     la date de création du cas. Retourne (cas, articles, lignes)."""
     # doublons recalculés d'abord (calcul du rapport doublons_probables,
     # table cas_doublons seule : pas de doublons_probables.csv, le détail
-    # des paires est export_cas_doublons.csv), pour que les colonnes de
+    # des paires est export_article_doublons.csv), pour que les colonnes de
     # doublons soient à jour ; les avis déjà donnés sont gardés
     dossier = os.path.dirname(os.path.abspath(chemin_sortie))
     if dossier and not os.path.isdir(dossier):
         os.makedirs(dossier, exist_ok=True)
-    chemin_doublons = os.path.join(dossier, "export_cas_doublons.csv")
-    chemin_detail = chemin_export_detail(chemin_sortie)
+    chemin_doublons = chemin_a_cote(chemin_sortie, "doublons")
+    chemin_detail = chemin_a_cote(chemin_sortie, "detail")
     log("[ÉTAPE 1/3] calcul des doublons possibles entre cas (méthode du "
         "rapport doublons_probables) : table cas_doublons mise à jour, avis "
         "déjà donnés conservés")
@@ -2311,7 +2321,7 @@ RAPPORTS = {
                         ("scores", "scores_criteres")),
     "erreurs_media": (rapport_erreurs_media, "erreurs_media.csv",
                       ("journal_lectures", "journal_scrapings")),
-    "export_cas": (rapport_export_cas, "export_cas.csv",
+    "export_cas": (rapport_export_cas, "export_article.csv",
                    ("cas", "cas_sources", "cas_auteurs", "cas_communes",
                     "communes", "orientations", "pre_sources", "sources",
                     "flux", "fournisseur_source")),
@@ -2334,7 +2344,8 @@ RAPPORTS = {
                                conn, sortie, log=log),
                            "doublons_probables.csv",
                            ("cas", "cas_sources", "cas_communes", "communes",
-                            "pre_sources", "sources", "fournisseur_source")),
+                            "cas_auteurs", "pre_sources", "sources",
+                            "fournisseur_source")),
     "export_doublons": (lambda conn, sortie: DOUBLONS.export_doublons(
                             conn, sortie, log=log),
                         "export_doublons.csv",
@@ -2395,10 +2406,9 @@ def parser_arguments():
                          "listée (0-100, défaut %(default)s)")
     ap.add_argument("--seuil-groupe-doublon", type=int,
                     default=DOUBLONS.REGLAGES["seuil_groupe"], metavar="N",
-                    help="doublons_probables, export_cas : score minimal "
-                         "d'une paire qui forme un groupe ; les paires "
-                         "entre --seuil-doublon et ce seuil sont listées "
-                         "sans groupe (défaut %(default)s)")
+                    help="doublons_probables, export_cas : score moyen "
+                         "minimal entre les cas de deux groupes pour les "
+                         "réunir (défaut %(default)s)")
     ap.add_argument("--fenetre-jours", type=int,
                     default=DOUBLONS.REGLAGES["fenetre_jours"], metavar="J",
                     help="doublons_probables : écart de dates au-delà "

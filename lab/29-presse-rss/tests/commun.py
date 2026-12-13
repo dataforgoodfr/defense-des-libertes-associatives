@@ -27,6 +27,17 @@ os.environ["DFG_DOSSIER_JOURNAUX"] = DOSSIER_JOURNAUX
 ENV = dict(os.environ, PYTHONIOENCODING="utf-8",
            PYTHONUTF8="1", PYTHONPATH=SRC)
 
+# réglages du poller : base et journaux par défaut remplacés par des
+# chemins temporaires. Sans cela, un test de la boucle sauvegarde la vraie
+# base (sauvegarde_quotidienne lit CONFIG["db"]) et peut supprimer
+# d'anciennes copies par rotation.
+from polling.parametres import CONFIG  # noqa: E402 (src/ ajouté au chemin ci-dessus)
+
+CONFIG["db"] = os.path.join(DOSSIER_JOURNAUX, "base_absente.db")
+CONFIG["dossier_monitoring"] = DOSSIER_JOURNAUX
+for _cle in [c for c in CONFIG if c.startswith("fichier_")]:
+    CONFIG[_cle] = os.path.join(DOSSIER_JOURNAUX, os.path.basename(CONFIG[_cle]))
+
 
 def lancer_py(script, *args):
     """Exécute un script de src/ en sous-processus, depuis le dossier du

@@ -379,11 +379,11 @@ class TestExportCas(BaseDeCas):
         """L'export ne reprend pas le lien Google enregistré : URL de
         la page ; résumé brut du flux dans resume_rss."""
         self.cas(1, lignes=[(GOOGLE, 2, None)])
-        sortie_csv = os.path.join(self.dossier.name, "export_cas.csv")
+        sortie_csv = os.path.join(self.dossier.name, "export_article.csv")
         rc, sortie = commun.lancer_py("rapports/rapports_validation.py", "--db", self.db,
                                       "--rapport", "export_cas", "--sortie", sortie_csv)
         self.assertEqual(rc, 0, sortie)
-        with open(os.path.join(self.dossier.name, "export_cas_detail.csv"),
+        with open(os.path.join(self.dossier.name, "export_article_detail.csv"),
                   encoding="utf-8-sig", newline="") as f:
             lignes = list(csv.DictReader(f, delimiter=";"))
         self.assertEqual(lignes[0]["url_reference"], REF)
@@ -398,7 +398,7 @@ class TestExportCasUneLigneParCas(BaseDeCas):
         """Un cas à deux articles : une ligne, valeurs des articles
         séparées par « | » ; doublons recalculés avant l'export (avis
         gardé) ; colonnes de doublons d'après cas_doublons ; détail des
-        paires dans export_cas_doublons.csv."""
+        paires dans export_article_doublons.csv."""
         self.cas(1, lignes=[(GOOGLE, 2, None), ("https://autre.example/b", None, None)])
         self.cas(2, lignes=[("https://autre.example/c", None, None)])
         self.cas(3)
@@ -408,11 +408,11 @@ class TestExportCasUneLigneParCas(BaseDeCas):
             "VALUES (1, 2, 1, 1, 82, 'même commune +25', '2026-12-08 10:00:00', 1, "
             "'doublon')")
         self.conn.commit()
-        sortie_csv = os.path.join(self.dossier.name, "export_cas.csv")
+        sortie_csv = os.path.join(self.dossier.name, "export_article.csv")
         rc, sortie = commun.lancer_py("rapports/rapports_validation.py", "--db", self.db,
                                       "--rapport", "export_cas", "--sortie", sortie_csv)
         self.assertEqual(rc, 0, sortie)
-        with open(os.path.join(self.dossier.name, "export_cas_detail.csv"),
+        with open(os.path.join(self.dossier.name, "export_article_detail.csv"),
                   encoding="utf-8-sig", newline="") as f:
             lignes = {lg["cas_id"]: lg for lg in csv.DictReader(f, delimiter=";")}
         self.assertEqual(sorted(lignes), ["1", "2", "3"])
@@ -426,7 +426,7 @@ class TestExportCasUneLigneParCas(BaseDeCas):
             "AND cas_id_2 = 2").fetchone()
         self.assertEqual(avis, "doublon")
         # table mise à jour, sans doublons_probables.csv (le détail est
-        # export_cas_doublons.csv)
+        # export_article_doublons.csv)
         self.assertFalse(os.path.exists(os.path.join(self.dossier.name,
                                                      "doublons_probables.csv")))
         self.assertEqual((un["nb_doublons"], un["score_doublon_max"],
@@ -435,7 +435,7 @@ class TestExportCasUneLigneParCas(BaseDeCas):
         self.assertEqual(un["cas_principal_propose"], "1")
         self.assertEqual(lignes["2"]["doublons_possibles"], f"1 ({score})")
         self.assertEqual((lignes["3"]["nb_doublons"], lignes["3"]["nb_articles"]), ("0", "0"))
-        with open(os.path.join(self.dossier.name, "export_cas_doublons.csv"),
+        with open(os.path.join(self.dossier.name, "export_article_doublons.csv"),
                   encoding="utf-8-sig", newline="") as f:
             paires = list(csv.DictReader(f, delimiter=";"))
         self.assertEqual([(p["cas_id_1"], p["cas_id_2"], p["score"]) for p in paires],

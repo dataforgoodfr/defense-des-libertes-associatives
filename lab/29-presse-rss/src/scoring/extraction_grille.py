@@ -58,7 +58,7 @@ from data_ref.orientations import ORIENTATIONS  # 17 orientations
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 
-VERSION = "v1.9"
+VERSION = "v1.11"
 LIBELLE = f"extraction_grille {VERSION}"
 A_PRECISER = GRILLE.A_PRECISER
 ORI_FAM = dict(ORIENTATIONS)          # libellé -> famille
@@ -421,7 +421,24 @@ ANNONCE_EVENEMENT = re.compile(
     r"\b(?:prévue?s?|programmée?s?|initialement|"
     r"devai(?:t|ent) (?:se tenir|avoir lieu|se dérouler|se produire|"
     r"être (?:jouée?s?|donnée?s?|présentée?s?|projetée?s?)))"
-    r"(?:\s+\S+){0,5}\s+$", re.I)
+    r"(?:\s+[^\s.!?;]+){0,8}\s+$", re.I)
+# événement déjà passé, reporté : « devait se tenir du 28 avril au 2 mai
+# avant d'être reporté » (sans année : la dernière occurrence)
+SUITE_REPORT = re.compile(
+    r"^[^.!?;]{0,30}\bavant d['’]être (?:reportée?s?|décalée?s?|repoussée?s?)", re.I)
+
+
+# Date d'un procès à venir (« sera jugé le 15 février », « convoqué devant
+# le tribunal le », « devra répondre, le ») : ce n'est pas celle de
+# l'événement. Seules les tournures qui annoncent l'audience comptent :
+# « le tribunal autorise le concert du 12 juin » garde sa date.
+ANNONCE_PROCES = re.compile(
+    r"\b(?:(?:sera|seront|être) (?:jugée?s?|convoquée?s?)|"
+    r"(?:jugée?s?|convoquée?s?) (?:en correctionnelle|au tribunal|devant)|"
+    r"comparaî(?:tra|tront|tre)|devr(?:a|ont) répondre|"
+    r"(?:procès|audience)(?: (?:devant|au|en)(?: [^\s.,!?;]+){1,8})? "
+    r"(?:est|sera|aura lieu|se tiendra)|(?:procès|audience) (?:prévue?|fixée?))\b"
+    r"[^.!?;]{0,60}$", re.I)
 
 
 def extraire_date(texte, phrases_action, date_pub):
@@ -430,18 +447,30 @@ def extraire_date(texte, phrases_action, date_pub):
     ou mois seul « prévue en février 2027 » : le 1er du mois),
     puis date citée dans une phrase d'action, puis autre date du texte ;
     à égalité, la plus proche de la date de publication. À défaut : jour
-    relatif (« samedi dernier », « hier »), puis date de publication."""
+    relatif (« samedi dernier », « hier »), puis date de publication.
+    Les dates de procès (`ANNONCE_PROCES`) sont ignorées."""
+    def proces(m):
+        return ANNONCE_PROCES.search(texte[max(0, m.start() - 150):m.start()])
+
     cands = []
     mois = "|".join(MOIS)
+    # « du 28 avril au 2 mai » : la date de l'événement est le début
+    fin_periode = re.compile(rf"\bdu\s+(?:1er|\d{{1,2}})\s+(?:{mois})"
+                             rf"(?:\s+20\d{{2}})?\s+au\s+$", re.I)
     for m in re.finditer(rf"\b(?:du\s+(1er|\d{{1,2}})\s+au\s+)?"
                          rf"(?:(?:{'|'.join(JOURS)})\s+)?(1er|\d{{1,2}})\s+({mois})"
                          rf"(?:\s+(20\d{{2}}))?", texte, re.I):
+        if proces(m) or fin_periode.search(texte[max(0, m.start() - 40):m.start()]):
+            continue
         periode = m[1] is not None
         jour = m[1] if periode else m[2]
         d, mo, y = (1 if jour == "1er" else int(jour)), MOIS[m[3].lower()], m[4]
-        evenement = periode or bool(ANNONCE_EVENEMENT.search(texte[max(0, m.start() - 60):m.start()]))
+        evenement = periode or bool(ANNONCE_EVENEMENT.search(texte[max(0, m.start() - 100):m.start()]))
         if y:
             year = int(y)
+        elif date_pub and SUITE_REPORT.search(texte[m.end():m.end() + 80]):
+            year = max(yy for yy in (date_pub.year - 1, date_pub.year)
+                       if dt.date(yy, mo, min(d, 28)) <= date_pub)
         elif date_pub and evenement:
             # événement annoncé (« prévu le 27 février ») : la première
             # occurrence qui n'est pas passée de plus d'un mois à la
@@ -464,7 +493,8 @@ def extraire_date(texte, phrases_action, date_pub):
     # le 1er du mois (décision du 08/12/2026), origine « mois de
     # l'événement » ; sans année, le mois à venir
     for m in re.finditer(rf"\ben\s+({mois})(?:\s+(20\d{{2}}))?\b", texte, re.I):
-        if not ANNONCE_EVENEMENT.search(texte[max(0, m.start() - 60):m.start()] + " "):
+        if proces(m) or not ANNONCE_EVENEMENT.search(
+                texte[max(0, m.start() - 60):m.start()] + " "):
             continue
         mo = MOIS[m[1].lower()]
         if m[2]:
@@ -476,6 +506,8 @@ def extraire_date(texte, phrases_action, date_pub):
             continue
         cands.append((dt.date(year, mo, 1), "H", "mois de l'événement", True))
     for m in re.finditer(r"\b(\d{1,2})/(\d{1,2})/(20\d{2})\b", texte):
+        if proces(m):
+            continue
         try:
             cands.append((dt.date(int(m[3]), int(m[2]), int(m[1])), "M", "date numérique", False))
         except ValueError:

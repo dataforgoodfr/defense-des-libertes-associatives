@@ -35,13 +35,26 @@ Méthode, en trois temps :
    ne donne ni bonus ni pénalité : il est signalé dans la colonne
    « données manquantes » (fiabilité de la paire).
 
-Les paires SÛRES (score d'au moins REGLAGES["seuil_groupe"], 70) et
-celles jugées « doublon » par une personne sont regroupées (si A ~ B et
-B ~ C : un groupe A, B, C) ; un cas principal est proposé par groupe :
-un cas déjà validé (cas_avere = 1), sinon le plus ancien. Les paires
-entre le seuil et le seuil de groupe sont listées pour relecture, sans
-groupe : regroupées de proche en proche, elles agglomèrent des cas sans
-rapport.
+Deux cas ont deux dates comparables : la date de référence et celle de
+leur premier article. L'écart retenu est le plus PETIT des deux : les
+articles d'une même affaire donnent tantôt la date du spectacle (avril
+2027), tantôt aucune date (publication, septembre 2026).
+
+Les groupes sont formés par LIEN MOYEN (grouper) : deux groupes sont
+réunis si la MOYENNE des scores entre tous leurs cas atteint
+REGLAGES["seuil_groupe"] (une paire non comparée compte 0). Un seul lien
+fort ou douteux ne suffit donc plus à souder deux affaires, et une
+affaire dont les paires sont moyennes (40 à 60) mais nombreuses est
+réunie. Deux cas ne sont jamais mis dans le même groupe si (separes) :
+  - une personne a jugé la paire « différent » ;
+  - leurs dates sont à plus de REGLAGES["ecart_max_groupe"] jours
+    (éditions successives d'un festival) ;
+  - la collectivité qui décide n'est pas du même niveau (commune,
+    département, région) : la Ville puis la Région qui retirent leur
+    subvention au même festival sont deux affaires.
+Une paire jugée « doublon » réunit toujours ses deux cas. Un cas
+principal est proposé par groupe : un cas déjà validé (cas_avere = 1),
+sinon le plus ancien.
 
 Table cas_doublons (schéma v19) : chaque paire au seuil y est écrite
 (une ligne par paire, cas_id_1 < cas_id_2), à chaque lancement :
@@ -51,8 +64,9 @@ garde sa ligne avec au_seuil = 0. Les avis ne sont JAMAIS modifiés par
 le rapport : avis + commentaire (relecture humaine, dans NocoDB) et
 avis_auto + justification_auto (relecture automatique éventuelle). Ils
 servent au calcul suivant : une paire jugée « différent » par une
-personne ne relie plus ses deux cas dans un groupe ; une paire jugée
-« doublon » les relie même sous le seuil. Le CSV reprend les avis déjà
+personne sépare ses deux cas ; une paire jugée « doublon » les réunit
+même sous le seuil. L'export ne reprend que les paires du dernier calcul
+et celles qui portent un avis ou un commentaire. Le CSV reprend les avis déjà
 donnés. Base antérieure à v19 : CSV seul, avec un avertissement.
 
 Réglages (options de rapports_validation.py) : --seuil-doublon (score
@@ -72,14 +86,15 @@ from datetime import UTC, date, datetime
 
 from commun import base as BASE
 
-# seuil : score minimal d'une paire listée ; seuil_groupe : score minimal
-# d'une paire qui relie ses deux cas dans un groupe (paires sûres). Les
-# paires de seuil à seuil_groupe sont listées pour relecture sans former
-# de groupe : regrouper de proche en proche des paires faibles agglomère
-# des cas sans rapport (groupe de 64 cas au seuil 40, le 08/12/2026).
-REGLAGES = {"seuil": 40, "seuil_groupe": 70, "fenetre_jours": 60}
+# seuil : score minimal d'une paire listée ; seuil_groupe : score MOYEN
+# minimal entre deux groupes pour les réunir (voir grouper) ;
+# ecart_max_groupe : écart de dates (jours) au-delà duquel deux cas ne
+# sont jamais dans le même groupe. Valeurs choisies le 13/12/2026 sur les
+# 214 cas de l'export du 08/12.
+REGLAGES = {"seuil": 40, "seuil_groupe": 40, "fenetre_jours": 60,
+            "ecart_max_groupe": 180}
 # version de la méthode, écrite avec chaque paire (cas_doublons.methode)
-METHODE = "doublons v1.3"
+METHODE = "doublons v2.0"
 
 # points apportés (ou retirés) par chaque indice
 POIDS = {
@@ -253,6 +268,25 @@ FROM cas_communes cc JOIN communes co ON co.id = cc.commune_id
 """
 
 
+SQL_AUTEURS = """
+SELECT cas_id, nom FROM cas_auteurs WHERE auteur_type = 'Élu-e' AND id IN
+    (SELECT MIN(id) FROM cas_auteurs GROUP BY cas_id)
+"""
+
+# niveau de la collectivité qui décide, lu dans le nom de l'auteur
+# principal du cas (« mairie », « conseil départemental », « région »)
+NIVEAUX = [("région", re.compile(r"\bregion")),
+           ("département", re.compile(r"departement")),
+           ("commune", re.compile(r"\bmairie|\bmaire\b|\bville\b|municipal"))]
+
+
+def niveau_collectivite(nom):
+    """« région », « département », « commune », ou "" si le nom de
+    l'auteur ne le dit pas (nom de personne, parti...)."""
+    nom = sans_accents(nom)
+    return next((niveau for niveau, motif in NIVEAUX if motif.search(nom)), "")
+
+
 def charger_cas(conn, tous=False):
     """{cas_id: dict} : champs du cas, textes de ses articles et
     indices dérivés (voir l'en-tête du module). tous=True : cas « pas
@@ -267,7 +301,7 @@ def charger_cas(conn, tous=False):
             "avere": avere, "creation": creation or "",
             "date_cas": lire_date(date_cas), "dates_articles": [],
             "communes": {}, "medias": set(), "urls": [], "articles": set(),
-            "titres": [titre or ""], "textes": [],
+            "titres": [titre or ""], "textes": [], "niveau": "",
         }
     for (cid, url, media, p_titre, p_resume, p_date, s_titre, s_texte,
          s_date, p_id, s_id) in conn.execute(SQL_ARTICLES, (LONGUEUR_PAGE,)):
@@ -291,6 +325,9 @@ def charger_cas(conn, tous=False):
     for cid, code, nom in conn.execute(SQL_COMMUNES):
         if cid in cas and code:
             cas[cid]["communes"][code] = nom
+    for cid, nom in conn.execute(SQL_AUTEURS):
+        if cid in cas:
+            cas[cid]["niveau"] = niveau_collectivite(nom)
     for c in cas.values():
         _deriver(c)
     return cas
@@ -375,6 +412,18 @@ def _cosinus(a, b, idf):
     return produit / (na * nb) if na and nb else 0.0
 
 
+def ecart_dates(a, b):
+    """Écart en jours entre deux cas : le plus petit entre l'écart des
+    dates de référence et celui des premières publications ; None si
+    aucune des deux n'est comparable."""
+    ecarts = []
+    if a["date"] and b["date"]:
+        ecarts.append(abs((a["date"] - b["date"]).days))
+    if a["dates_articles"] and b["dates_articles"]:
+        ecarts.append(abs((min(a["dates_articles"]) - min(b["dates_articles"])).days))
+    return min(ecarts) if ecarts else None
+
+
 def scorer_paire(a, b, noms_rares, idf):
     """(score 0-100, indices [(libellé, points)], données manquantes)."""
     indices, manquantes = [], []
@@ -417,8 +466,8 @@ def scorer_paire(a, b, noms_rares, idf):
     for champ, libelle in (("type", "même type d'entrave"), ("secteur", "même secteur")):
         if a[champ] not in VIDES and a[champ] == b[champ]:
             indices.append((libelle, POIDS[libelle]))
-    if a["date"] and b["date"]:
-        ecart = abs((a["date"] - b["date"]).days)
+    ecart = ecart_dates(a, b)
+    if ecart is not None:
         if ecart <= 3:
             indices.append((f"dates très proches ({ecart} j)", POIDS["dates très proches"]))
         elif ecart <= 15:
@@ -435,24 +484,62 @@ def scorer_paire(a, b, noms_rares, idf):
 # Groupes et rapport
 # ------------------------------------------------------------------
 
-def grouper(paires):
-    """Groupes de cas reliés par des paires (union-find) : {cas_id:
-    numéro de groupe}, numérotés par taille décroissante."""
-    parent = {}
+def separes(a, b):
+    """True si deux cas ne peuvent pas être la même affaire : dates trop
+    éloignées, ou décision de deux collectivités de niveau différent."""
+    ecart = ecart_dates(a, b)
+    if ecart is not None and ecart > REGLAGES["ecart_max_groupe"]:
+        return True
+    return bool(a["niveau"] and b["niveau"] and a["niveau"] != b["niveau"])
 
-    def racine(x):
-        parent.setdefault(x, x)
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
 
-    for a, b in paires:
-        parent[racine(a)] = racine(b)
-    membres = defaultdict(list)
-    for x in list(parent):
-        membres[racine(x)].append(x)
-    ordre = sorted(membres.values(), key=lambda m: (-len(m), min(m)))
+def grouper(scores, incompatibles, doublons=()):
+    """Groupes de cas par lien moyen : {cas_id: numéro de groupe},
+    numérotés par taille décroissante.
+
+    scores : {(a, b): score} de toutes les paires comparées, même sous le
+    seuil ; incompatibles(a, b) : True si les deux cas ne doivent pas
+    être réunis ; doublons : paires jugées « doublon », réunies d'abord.
+    À chaque tour, les deux groupes dont la moyenne des scores est la
+    plus haute sont réunis, tant qu'elle atteint le seuil de groupe."""
+    membres, liens = {}, defaultdict(dict)     # liens : somme des scores
+    for (a, b), score in scores.items():
+        liens[a][b] = liens[b][a] = score
+    for a, b in [*scores, *doublons]:
+        membres[a], membres[b] = [a], [b]
+
+    def reunir(a, b):
+        membres[a] += membres.pop(b)
+        for c, somme in liens.pop(b, {}).items():
+            del liens[c][b]
+            if c != a:
+                liens[a][c] = liens[c][a] = liens[a].get(c, 0) + somme
+
+    for paire in doublons:
+        a, b = (next(g for g, m in membres.items() if x in m) for x in paire)
+        if a != b:
+            reunir(min(a, b), max(a, b))
+    while True:
+        possibles = [(-somme / (len(membres[a]) * len(membres[b])), a, b)
+                     for a in liens for b, somme in liens[a].items() if a < b]
+        for moyenne, a, b in sorted(possibles):
+            if -moyenne < REGLAGES["seuil_groupe"]:
+                return _numeroter(membres)
+            if any(incompatibles(x, y) for x in membres[a] for y in membres[b]):
+                # définitif : réunis à d'autres, ils resteraient incompatibles
+                del liens[a][b], liens[b][a]
+                continue
+            reunir(a, b)
+            break
+        else:
+            return _numeroter(membres)
+
+
+def _numeroter(membres):
+    """{cas_id: numéro} des groupes d'au moins deux cas, du plus grand
+    au plus petit."""
+    ordre = sorted((m for m in membres.values() if len(m) > 1),
+                   key=lambda m: (-len(m), min(m)))
     return {x: n for n, m in enumerate(ordre, start=1) for x in m}
 
 
@@ -460,6 +547,25 @@ def cas_principal(ids, cas):
     """Cas principal proposé d'un groupe : validé (cas_avere = 1)
     d'abord, puis le plus ancien (identifiant le plus petit)."""
     return min(ids, key=lambda i: (cas[i]["avere"] != 1, i))
+
+
+def date_proposee(cas_groupe):
+    """Date commune proposée pour un groupe (ISO, ou "" sans date) : celle
+    du mois le plus cité par les date_cas, puis du jour le plus cité dans
+    ce mois. Une date_cas égale à la publication est souvent un repli
+    (aucune date dans l'article) : écartée s'il en reste d'autres. Le 1er
+    du mois (souvent « prévu en février ») cède à un jour précis. À
+    égalité, la plus ancienne."""
+    dates = [c["date_cas"] for c in cas_groupe if c["date_cas"]]
+    precises = [c["date_cas"] for c in cas_groupe if c["date_cas"]
+                and c["date_cas"] not in c["dates_articles"]]
+    dates = precises or dates
+    if not dates:
+        return ""
+    mois = Counter((d.year, d.month) for d in dates)
+    retenu = min(mois, key=lambda m: (-mois[m], m))
+    jours = Counter(d for d in dates if (d.year, d.month) == retenu)
+    return min(jours, key=lambda d: (d.day == 1, -jours[d], d)).isoformat()
 
 
 ENTETE = [
@@ -493,26 +599,23 @@ def lire_avis(conn):
                 "OR avis_auto IS NOT NULL OR commentaire IS NOT NULL")}
 
 
-def paires_du_groupage(retenues, avis, cas):
-    """Paires qui relient deux cas dans un groupe : paires sûres (score
-    au moins REGLAGES["seuil_groupe"]) sauf celles jugées « différent »
-    par une personne, plus les paires jugées « doublon » par une
-    personne (quel que soit leur score), si leurs deux cas existent
-    encore. Les autres paires au seuil sont listées sans groupe."""
-    paires = [(a, b) for a, b, score, *_ in retenues
-              if score >= REGLAGES["seuil_groupe"]
-              and avis.get((a, b), ("",))[0] != "différent"]
-    deja = set(paires)
-    paires += [cle for cle, (decision, _, _) in avis.items()
-               if decision == "doublon" and cle not in deja
-               and cle[0] in cas and cle[1] in cas]
-    return paires
+def former_groupes(scores, avis, cas):
+    """(groupes {cas_id: numéro}, paires jugées « doublon ») : scores de
+    toutes les paires comparées, corrigés par les avis humains."""
+    doublons = [cle for cle, (decision, _, _) in avis.items()
+                if decision == "doublon" and cle[0] in cas and cle[1] in cas]
+    differents = {cle for cle, (decision, _, _) in avis.items()
+                  if decision == "différent"}
+
+    def incompatibles(a, b):
+        return (min(a, b), max(a, b)) in differents or separes(cas[a], cas[b])
+
+    return grouper(scores, incompatibles, doublons), doublons
 
 
 def groupe_commun(groupes, a, b):
     """Groupe de la paire si ses deux cas sont dans le même groupe,
-    sinon None (paire à relire sous le seuil de groupe, ou jugée
-    « différent »)."""
+    sinon None (paire à relire, ou jugée « différent »)."""
     g = groupes.get(a)
     return g if g is not None and g == groupes.get(b) else None
 
@@ -563,16 +666,16 @@ def rapport_doublons(conn, chemin_sortie, log=print):
     cas = charger_cas(conn)
     candidates, noms_rares = paires_candidates(cas)
     idf = _idf(cas)
-    retenues, manques = [], Counter()
+    retenues, manques, scores = [], Counter(), {}
     for a, b in candidates:
         a, b = min(a, b), max(a, b)
         score, indices, manquantes = scorer_paire(cas[a], cas[b], noms_rares, idf)
+        scores[(a, b)] = score
         if score >= REGLAGES["seuil"]:
             retenues.append((a, b, score, indices, manquantes))
             manques.update(manquantes)
     avis = lire_avis(conn)
-    paires_groupe = paires_du_groupage(retenues, avis, cas)
-    groupes = grouper(paires_groupe)
+    groupes, paires_groupe = former_groupes(scores, avis, cas)
     membres = defaultdict(list)
     for cid, g in groupes.items():
         membres[g].append(cid)
@@ -581,7 +684,7 @@ def rapport_doublons(conn, chemin_sortie, log=print):
                                  groupes.get(r[0], 0), -r[2], r[0], r[1]))
 
     # chemin_sortie None : table seule (export_cas, qui écrit son propre
-    # détail des paires : export_cas_doublons.csv)
+    # détail des paires : export_article_doublons.csv)
     if chemin_sortie:
         dossier = os.path.dirname(os.path.abspath(chemin_sortie))
         os.makedirs(dossier, exist_ok=True)
@@ -621,8 +724,8 @@ def rapport_doublons(conn, chemin_sortie, log=print):
     sans_date = sum(1 for c in cas.values() if c["origine_date"] != "date du cas")
     log(f"[DOUBLONS] {len(cas)} cas comparés (cas « pas un cas » exclus), "
         f"{len(candidates)} paire(s) candidate(s), {len(retenues)} au seuil "
-        f"{REGLAGES['seuil']}, {len(membres)} groupe(s) formé(s) par les paires "
-        f"d'au moins {REGLAGES['seuil_groupe']} ou jugées « doublon »")
+        f"{REGLAGES['seuil']}, {len(membres)} groupe(s) (score moyen d'au "
+        f"moins {REGLAGES['seuil_groupe']} entre leurs cas, ou jugés « doublon »)")
     log(f"      cas sans commune extraite : {sans_commune} ; sans date du cas "
         f"(date de publication ou de création prise à la place) : {sans_date}")
     if retenues:
@@ -631,7 +734,7 @@ def rapport_doublons(conn, chemin_sortie, log=print):
         tailles = Counter(len(m) for m in membres.values())
         log("      taille des groupes : " + ", ".join(
             f"{n} de {t} cas" for t, n in sorted(tailles.items())))
-    sures = sum(1 for r in retenues if r[2] >= REGLAGES["seuil_groupe"])
+    sures = sum(1 for r in retenues if r[2] >= 70)
     return sures, len(retenues) - sures, len(retenues)
 
 
@@ -639,7 +742,9 @@ def rapport_doublons(conn, chemin_sortie, log=print):
 # Export de la table cas_doublons (rapport export_doublons)
 # ------------------------------------------------------------------
 #
-# Une ligne par paire : d'abord TOUTES les colonnes de la table
+# Une ligne par paire du dernier calcul (les paires d'anciens calculs
+# restent dans la table, au_seuil = 0, mais ne sont exportées que si elles
+# portent un avis ou un commentaire) : d'abord TOUTES les colonnes de la table
 # cas_doublons, avec les mêmes noms et dans le même ordre (lues dans la
 # table : une colonne ajoutée plus tard suit d'elle-même), puis les
 # compléments : tranche de score, écart en jours et les champs des deux cas
@@ -656,6 +761,8 @@ EXTRAIT_CSV, EXTRAIT_JSON, ARTICLES_JSON = 600, 1500, 3
 
 SQL_EXPORT = """
 SELECT * FROM cas_doublons
+WHERE au_seuil = 1 OR avis IS NOT NULL OR avis_auto IS NOT NULL
+   OR commentaire IS NOT NULL
 ORDER BY au_seuil DESC, score DESC, cas_id_1, cas_id_2
 """
 
@@ -772,8 +879,8 @@ def export_doublons(conn, chemin_sortie, log=print, jsonl=True, cas_ids=None):
                     cas_ids is not None and a not in cas_ids and b not in cas_ids):
                 continue
             ca, cb = (_dossier_cas(cas[x], comp.get(x, {})) for x in (a, b))
-            ecart = (abs((cas[a]["date"] - cas[b]["date"]).days)
-                     if cas[a]["date"] and cas[b]["date"] else "")
+            ecart = ecart_dates(cas[a], cas[b])
+            ecart = "" if ecart is None else ecart
             ligne = ["" if v is None else v for v in valeurs]
             communes_communes = sorted(set(ca["communes"]) & set(cb["communes"]))
             medias_communs = sorted(set(ca["medias"]) & set(cb["medias"]))
