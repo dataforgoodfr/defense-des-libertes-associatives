@@ -29,12 +29,6 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
 ## Docker et Clever Cloud
 
 L'image (`Dockerfile`) lance le serveur autonome de Next.js sur le port 8080, celui qu'attend Clever Cloud.
@@ -43,10 +37,10 @@ L'image (`Dockerfile`) lance le serveur autonome de Next.js sur le port 8080, ce
 docker build -t web web && docker run --rm -p 127.0.0.1:3000:8080 web   # http://localhost:3000
 ```
 
-Déploiement, depuis la racine du dépôt, avec [clever-tools](https://www.clever-cloud.com/developers/doc/cli/) :
+Clever Cloud construit l'image à partir de ce `Dockerfile` à chaque déploiement. Un merge sur `main` ne déclenche aucun déploiement : comme pour NocoDB (voir `nocodb/README.md`), on lance `clever deploy` depuis `main` à jour, avec [clever-tools](https://www.clever-cloud.com/developers/doc/cli/). L'app est créée une seule fois, depuis la racine du dépôt :
 
 ```bash
-clever create --type docker --region par <nom-de-l-app>
+clever create --type docker --org SMA --region par <nom-de-l-app>
 clever env set CC_APP_FOLDER web
 clever deploy
 ```
