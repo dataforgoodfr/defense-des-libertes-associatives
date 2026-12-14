@@ -1,4 +1,4 @@
-# 005. Le serveur Next.js lit les cas validés directement dans NocoDB
+# 004. Le serveur Next.js lit les cas validés directement dans NocoDB
 
 2026-12-03 · Architecture · Acceptée · Mathieu Raimbault, avec l'équipe Front
 
