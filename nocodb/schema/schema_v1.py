@@ -78,7 +78,7 @@ MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août
         "Septembre", "Octobre", "Novembre", "Décembre"]
 
 # Decided on 2026-10-25: "Validé" means published on the site; the SMA history is imported as "À valider".
-STATUTS = ["Brouillon", "À valider", "Validé", "Archivé"]
+STATUTS = ["Brouillon", "Suggestion", "À valider", "Validé", "Archivé"]
 
 FAMILLES = ["Extrême droite", "Droite", "Centre", "Gauche", "Écologiste", "Autre", "Inconnue"]
 
@@ -185,6 +185,7 @@ TABLES = [
             text("Si musique, quelle esthétique ?", "esthetique_musicale"),
             long_text("Description", "description"),
             checkbox("Médiatisé", "mediatise", default=True),
+            long_text("Commentaire", "commentaire"),
         ],
         "links": [
             link("Secteurs", "secteur", "mm"),
