@@ -82,6 +82,8 @@ STATUTS = ["Brouillon", "À valider", "Validé", "Archivé"]
 
 FAMILLES = ["Extrême droite", "Droite", "Centre", "Gauche", "Écologiste", "Autre", "Inconnue"]
 
+ESTHETIQUE_MUSICALE = ["Pas de genre spécifique", "Rap", "Pop", "Musiques du monde", "Jazz", "Métal", "Punk", "Rock", "Électronique", "Variété", "Classique", "Hip-hop", "Contemporaine/expérimentale", "Autre"]
+
 # Order matters: a table must exist before another table links to it.
 TABLES = [
     reference("region", [
@@ -93,7 +95,7 @@ TABLES = [
     reference("type_entrave", [
         # Labels of the 2026-10-08 data model doc (singular)
         "Financière et matérielle", "Juridique et réglementaire",
-        "Symbolique et disqualification", "Policière et physique", "Mobilité artistique et professionnelle",
+        "Symbolique et disqualification", "Policière et physique", "Mobilité artistique et professionnelle", "Visas",
     ]),
     reference("motif", [
         "Contenu ou esthétique de l'oeuvre", "Engagement politique", "Contexte géopolitique",
@@ -104,7 +106,7 @@ TABLES = [
         "Annulation d'événement", "Retrait de subvention ou de rémunération",
         "Sabotage/trouble de l'événement", "Diffamation et menaces",
         "Déplacement d'événement (date/lieu)", "Déploiement de système de police renforcé",
-        "Retrait de locaux",
+        "Retrait de locaux", "Modification du contenu ou du titre de l'oeuvre ou de la représentation",
     ]),
     reference("secteur", [
         "Musique", "Théâtre", "Danse", "Arts visuels", "Cinéma", "Livre", "Humour",
@@ -112,7 +114,7 @@ TABLES = [
     ]),
     reference("type_cible", [
         # Values of the SMA spreadsheet
-        "Organisateur-ice", "Artiste",
+        "Oeuvre ou représentation", "Artiste",
     ]),
     reference("type_auteur", [
         "Elu-e", "Parti politique", "Groupuscule/collectif", "Individu isolé-e",
@@ -141,7 +143,7 @@ TABLES = [
         {"libelle": "Sans étiquette", "famille": "Autre"},
     ], extra_fields=[single_select("famille", "famille", FAMILLES)]
     ),
-    reference("organisation", ["SMA", "OLA"]),
+    reference("organisation", ["SMA", "OLA", "Zone Franche", "Autre"]),
     {
         "title": "commune", "display": "Nom",
         "fields": [
@@ -176,25 +178,25 @@ TABLES = [
         "title": "cas", "display": "Titre",
         "fields": [
             text("Titre", "titre"),
-            long_text("Description", "description"),
+            single_select("Statut", "statut", STATUTS, default="à valider"),
             number("Année", "annee"),
             single_select("Mois", "mois", MOIS),
             number("Jour", "jour"),  # optional, filled when known
-            single_select("Statut", "statut", STATUTS, default="Validé"),
+            text("Si musique, quelle esthétique ?", "esthetique_musicale"),
+            long_text("Description", "description"),
             checkbox("Médiatisé", "mediatise", default=True),
-            text("Si musique, quelle esthétique ?", "esthetique_musicale")
         ],
         "links": [
-            link("Commune", "commune", "mo"),
+            link("Secteurs", "secteur", "mm"),
             link("Région", "region", "mo"),  # for regional cases without a commune
+            link("Commune", "commune", "mo"),
+            link("Couleur de la mairie", "orientation_politique", "mm"),  # kept pending a team decision on political labels
+            link("Cibles", "type_cible", "mm"),
             link("Structures", "structure", "mm"),
-            link("Sources", "source", "mm"),
             link("Types d'entrave", "type_entrave", "mm"),
             link("Motifs", "motif", "mm"),
+            link("Sources", "source", "mm"),
             link("Conséquences", "consequence", "mm"),
-            link("Secteurs", "secteur", "mm"),
-            link("Cibles", "type_cible", "mm"),
-            link("Couleur de la mairie", "orientation_politique", "mm"),  # kept pending a team decision on political labels
         ],
         "reverse": "Cas",
     },
@@ -207,7 +209,7 @@ TABLES = [
         "title": "cas_auteur", "display": "Détail de l'auteur",
         "fields": [
             text("Détail de l'auteur", "detail_auteur"),
-            single_select("Rôle", "role", ["Décision", "Pression", "Exécution"]),
+            # single_select("Rôle", "role", ["Décision", "Pression", "Exécution"]),
         ],
         "links": [
             link("Cas", "cas", "mo"),
