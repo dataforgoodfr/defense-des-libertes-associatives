@@ -36,11 +36,3 @@ L'image (`Dockerfile`) lance le serveur autonome de Next.js sur le port 8080, ce
 ```bash
 docker build -t web web && docker run --rm -p 127.0.0.1:3000:8080 web   # http://localhost:3000
 ```
-
-Clever Cloud construit l'image à partir de ce `Dockerfile` à chaque déploiement. Un merge sur `main` ne déclenche aucun déploiement : comme pour NocoDB (voir `nocodb/README.md`), on lance `clever deploy` depuis `main` à jour, avec [clever-tools](https://www.clever-cloud.com/developers/doc/cli/). L'app est créée une seule fois, depuis la racine du dépôt :
-
-```bash
-clever create --type docker --org SMA --region par <nom-de-l-app>
-clever env set CC_APP_FOLDER web
-clever deploy
-```
