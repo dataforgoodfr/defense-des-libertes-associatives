@@ -35,7 +35,7 @@ Une branche = une issue = une pull request.
 
 - **Titre.** Clair : au merge, il devient le commit sur `main`.
 - **Description.** Ce qui change, pourquoi, comment le vérifier, et `Closes #N` pour fermer l'issue au merge.
-- **Vérifications.** Ruff relit le code Python et yamllint les workflows ; quand elles se lancent, les deux doivent passer avant l'approbation. Pour les lancer avant de pousser, voir la section « Vérifications » du [README](README.md).
+- **Vérifications.** Les hooks pre-commit (Ruff pour le Python, yamllint pour le YAML) se lancent sur chaque pull request et doivent passer avant l'approbation. Pour les lancer avant de pousser, voir la section « Vérifications » du [README](README.md).
 
 ## Relecture et merge
 

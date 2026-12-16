@@ -1,0 +1,19 @@
+---
+# Lance tous les hooks de .pre-commit-config.yaml (Ruff, yamllint, etc.) sur tout le dépôt.
+# Brique commune Data For Good : https://github.com/dataforgoodfr/d4g-ci
+name: pre-commit
+on:  # yamllint disable-line rule:truthy
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pre-commit:
+    uses: dataforgoodfr/d4g-ci/.github/workflows/ci-pre-commit.yml@5c1b107338feae8fd0fb579c0e4b8e37744ce78d  # v0.3.0

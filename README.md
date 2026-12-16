@@ -34,14 +34,13 @@ Les scripts de schéma lisent l'adresse de l'instance NocoDB, un token d'API et 
 
 ## Vérifications
 
-Une pull request qui modifie du code Python passe par Ruff ; une pull request qui modifie les workflows passe par yamllint. Pour lancer les mêmes vérifications en local :
+Chaque pull request passe par les hooks [pre-commit](https://pre-commit.com/) du dépôt (`.pre-commit-config.yaml`) : Ruff pour le Python, yamllint pour les fichiers YAML et quelques contrôles de base. La CI les lance avec le workflow commun de [d4g-ci](https://github.com/dataforgoodfr/d4g-ci). Pour lancer les mêmes vérifications en local :
 
 ```bash
-uvx ruff check .
-uvx yamllint .github/workflows/
+uvx pre-commit run --all-files
 ```
 
-Pour que Ruff corrige le code à chaque commit, installer les hooks [pre-commit](https://pre-commit.com/) une fois :
+Pour qu'elles se lancent à chaque commit, installer les hooks une fois :
 
 ```bash
 uvx pre-commit install

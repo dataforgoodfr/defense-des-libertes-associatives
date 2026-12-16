@@ -2,6 +2,7 @@
 # comme l'add-on (sans PostGIS, inutile à NocoDB). Les variables reprennent les noms injectés par Clever Cloud.
 #   docker compose -f nocodb/docker-compose.yaml up --build
 #   puis http://localhost:8080
+---
 services:
   postgres:
     image: postgres:18
