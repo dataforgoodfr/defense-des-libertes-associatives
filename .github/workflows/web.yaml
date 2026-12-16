@@ -1,0 +1,42 @@
+---
+# Site public (web/) : vérifie l'image Docker sur chaque PR, puis déploie le staging à chaque merge sur main (#44).
+# Briques communes Data For Good : https://github.com/dataforgoodfr/d4g-ci
+# Environnement GitHub « staging » : variable CLEVER_APP_ID, secrets CLEVER_TOKEN et CLEVER_SECRET.
+name: Site web
+on:  # yamllint disable-line rule:truthy
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/web.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - ".github/workflows/web.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docker:
+    uses: dataforgoodfr/d4g-ci/.github/workflows/ci-docker.yml@5c1b107338feae8fd0fb579c0e4b8e37744ce78d  # v0.3.0
+    with:
+      context: web
+
+  deploy-staging:
+    needs: [docker]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    uses: dataforgoodfr/d4g-ci/.github/workflows/cd-clever-cloud.yml@5c1b107338feae8fd0fb579c0e4b8e37744ce78d  # v0.3.0
+    with:
+      environment: staging
+      # Le staging suit main, quel que soit le commit déployé avant
+      # (merges en squash, déploiement manuel d'une branche).
+      force: true
+    secrets:
+      CLEVER_TOKEN: ${{ secrets.CLEVER_TOKEN }}
+      CLEVER_SECRET: ${{ secrets.CLEVER_SECRET }}
