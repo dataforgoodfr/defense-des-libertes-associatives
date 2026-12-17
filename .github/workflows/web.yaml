@@ -1,5 +1,6 @@
 ---
-# Site public (web/) : vérifie l'image Docker sur chaque PR, puis déploie le staging à chaque merge sur main (#44).
+# Site public (web/) : vérifie le code et l'image Docker sur chaque PR, puis déploie le staging à chaque merge
+# sur main (#44).
 # Briques communes Data For Good : https://github.com/dataforgoodfr/d4g-ci
 # Environnement GitHub « staging » : variable CLEVER_APP_ID, secrets CLEVER_TOKEN et CLEVER_SECRET.
 name: Site web
@@ -28,8 +29,14 @@ jobs:
     with:
       context: web
 
+  # npm ci, puis lint, typecheck, test et build s'ils existent. Version de Node : engines.node de web/package.json.
+  node:
+    uses: dataforgoodfr/d4g-ci/.github/workflows/ci-node.yml@5c1b107338feae8fd0fb579c0e4b8e37744ce78d  # v0.3.0
+    with:
+      working-directory: web
+
   deploy-staging:
-    needs: [docker]
+    needs: [docker, node]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     uses: dataforgoodfr/d4g-ci/.github/workflows/cd-clever-cloud.yml@5c1b107338feae8fd0fb579c0e4b8e37744ce78d  # v0.3.0
     with:
