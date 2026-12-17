@@ -1,3 +1,5 @@
+---
+# Hooks lancés à chaque commit (uvx pre-commit install) et en CI par d4g-ci (.github/workflows/pre-commit.yaml).
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     # Ruff version.
@@ -10,3 +12,7 @@ repos:
     hooks:
       - id: check-merge-conflict
       - id: mixed-line-ending
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
