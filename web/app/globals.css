@@ -37,6 +37,8 @@
   --text-p3--line-height: normal;
   --text-p4: 0.625rem;
   --text-p4--line-height: normal;
+  --radius-card: 0.75rem;
+  --shadow-lilac: 2px 4px 4px rgb(215 94 255 / 0.2);
 }
 
 body {
