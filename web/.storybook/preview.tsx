@@ -11,4 +11,5 @@ document.documentElement.classList.add(hostGrotesk.variable);
 
 export default definePreview({
   addons: [],
+  parameters: { layout: "centered" },
 });

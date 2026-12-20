@@ -13,7 +13,7 @@ export function Toggle<T extends string>({ options, value, onChange }: TogglePro
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={`flex-1 cursor-pointer rounded-full border px-3 py-2 text-p1 ${option.value === value ? "border-black-mauve text-black-mauve" : "border-transparent text-purple-gray"}`}
+          className={`flex-1 cursor-pointer rounded-full border px-3 py-2 text-p1 whitespace-nowrap ${option.value === value ? "border-black-mauve text-black-mauve" : "border-transparent text-purple-gray"}`}
         >
           {option.label}
         </button>

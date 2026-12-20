@@ -46,7 +46,10 @@ function Shadow({ name }: { name: string }) {
   );
 }
 
-const meta = preview.meta({ title: "Foundations/Radius and shadow" });
+const meta = preview.meta({
+  title: "Foundations/Radius and shadow",
+  parameters: { layout: "padded" },
+});
 
 export const Radii = meta.story({
   render: () => (

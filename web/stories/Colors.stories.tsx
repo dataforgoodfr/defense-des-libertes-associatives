@@ -25,7 +25,10 @@ function Swatch({ name }: { name: string }) {
   );
 }
 
-const meta = preview.meta({ title: "Foundations/Colors" });
+const meta = preview.meta({
+  title: "Foundations/Colors",
+  parameters: { layout: "padded" },
+});
 
 export const Palette = meta.story({
   render: () => (

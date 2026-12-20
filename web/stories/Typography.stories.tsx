@@ -23,7 +23,10 @@ function Line({ name }: { name: string }) {
   );
 }
 
-const meta = preview.meta({ title: "Foundations/Typography" });
+const meta = preview.meta({
+  title: "Foundations/Typography",
+  parameters: { layout: "padded" },
+});
 
 export const Styles = meta.story({
   render: () => (
