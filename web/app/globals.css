@@ -11,6 +11,32 @@
   --color-lilac-white: #fefcff;
   --color-white: #ffffff;
   --font-sans: var(--font-host-grotesk);
+  --text-h0: 5rem;
+  --text-h0--line-height: normal;
+  --text-h0--font-weight: 800;
+  --text-h1: 3.75rem;
+  --text-h1--line-height: normal;
+  --text-h1--font-weight: 800;
+  --text-h2: 2rem;
+  --text-h2--line-height: normal;
+  --text-h2--font-weight: 800;
+  --text-h3: 1.25rem;
+  --text-h3--line-height: normal;
+  --text-h3--font-weight: 800;
+  --text-h4: 1rem;
+  --text-h4--line-height: normal;
+  --text-h4--font-weight: 800;
+  --text-h5: 0.75rem;
+  --text-h5--line-height: normal;
+  --text-h5--font-weight: 800;
+  --text-p1: 1.25rem;
+  --text-p1--line-height: normal;
+  --text-p2: 1rem;
+  --text-p2--line-height: normal;
+  --text-p3: 0.75rem;
+  --text-p3--line-height: normal;
+  --text-p4: 0.625rem;
+  --text-p4--line-height: normal;
 }
 
 body {
