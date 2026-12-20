@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-export function ArrowTri(props: ComponentProps<"svg">) {
+export function Triangle(props: ComponentProps<"svg">) {
   return (
     <svg
       width="28"

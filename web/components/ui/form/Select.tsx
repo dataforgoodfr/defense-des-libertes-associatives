@@ -1,5 +1,5 @@
 import type { ComponentProps } from "react";
-import { ArrowTri } from "../../icons/ArrowTri";
+import { Triangle } from "../../icons/Triangle";
 import { fieldClass } from "./Field";
 
 type SelectProps = ComponentProps<"select"> & {
@@ -29,7 +29,7 @@ export function Select({
           </option>
           {children}
         </select>
-        <ArrowTri className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-black-mauve" />
+        <Triangle className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-black-mauve" />
       </span>
     </label>
   );
