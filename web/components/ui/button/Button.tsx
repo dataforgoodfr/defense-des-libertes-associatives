@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
-import { ArrowRight } from "../icons/ArrowRight";
+import { ArrowRight } from "../../icons/ArrowRight";
 
 const variants = {
-  "text-only":
+  "solid-black":
     "border-transparent bg-black-mauve text-white-gray hover:bg-yellow hover:text-black-mauve",
   "solid-yellow":
     "border-transparent bg-yellow text-black-mauve hover:border-yellow hover:bg-black-mauve hover:text-white-gray",

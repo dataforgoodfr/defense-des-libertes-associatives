@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@theme {
+@theme static {
   --color-white-gray: #f7f1f9;
   --color-black-mauve: #1e1c1e;
   --color-yellow: #f4f46a;
