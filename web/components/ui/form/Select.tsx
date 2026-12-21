@@ -19,9 +19,8 @@ export function Select({
       <span className="px-3 text-p2 text-foreground-inverse">{label}</span>
       <span className="relative">
         <select
-          required
           defaultValue=""
-          className={`${fieldClass} h-10.75 w-full appearance-none pr-12 invalid:text-placeholder [&>option]:text-foreground ${className}`}
+          className={`${fieldClass} h-10.75 w-full appearance-none pr-10 has-[option[value=""]:checked]:text-placeholder [&>option]:text-foreground ${className}`}
           {...props}
         >
           <option value="" disabled>
