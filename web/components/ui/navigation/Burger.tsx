@@ -4,13 +4,13 @@ type BurgerProps = ComponentProps<"button"> & { open?: boolean };
 
 const bar = "h-1 bg-current transition-all duration-300";
 
-export function Burger({ open = false, ...props }: BurgerProps) {
+export function Burger({ open = false, className = "", ...props }: BurgerProps) {
   return (
     <button
       type="button"
       aria-expanded={open}
       aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
-      className={`group flex h-7 w-10 cursor-pointer flex-col items-end justify-between text-yellow ${className}`}
+      className={`group flex h-7 w-10 cursor-pointer flex-col items-end justify-between text-primary ${className}`}
       {...props}
     >
       <span className={`${bar} w-10 ${open ? "translate-y-3 rotate-45" : ""}`} />
