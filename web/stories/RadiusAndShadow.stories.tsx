@@ -21,7 +21,7 @@ function Radius({
       <div
         ref={ref}
         style={{ borderRadius: radius }}
-        className={`h-20 w-32 border border-black-mauve ${className}`}
+        className={`h-20 w-32 border border-foreground ${className}`}
       />
       <code className="mt-2 block text-p3">
         {label} · {parseFloat(value) > 1000 ? "full" : value}

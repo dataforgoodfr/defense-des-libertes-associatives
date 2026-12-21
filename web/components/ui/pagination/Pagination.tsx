@@ -30,7 +30,7 @@ function List({ page, pageCount, href, wide, className }: PaginationProps & { wi
   return (
     <div className={`items-center gap-3 ${className}`}>
       {page > 1 ? (
-        <Link href={href(page - 1)} aria-label="Page précédente" className="text-black-mauve">
+        <Link href={href(page - 1)} aria-label="Page précédente" className="text-foreground">
           <ArrowRight className="rotate-180" />
         </Link>
       ) : (
@@ -38,7 +38,7 @@ function List({ page, pageCount, href, wide, className }: PaginationProps & { wi
       )}
       {getPages(page, pageCount, wide).map((item, i) =>
         typeof item === "string" ? (
-          <span key={i} className={`${pageClass} bg-white-gray text-purple-gray`}>
+          <span key={i} className={`${pageClass} bg-surface text-muted`}>
             {item}
           </span>
         ) : (
@@ -46,14 +46,14 @@ function List({ page, pageCount, href, wide, className }: PaginationProps & { wi
             key={i}
             href={href(item)}
             aria-current={item === page ? "page" : undefined}
-            className={`${pageClass} ${item === page ? "bg-black-mauve text-white-gray" : "bg-white-gray text-purple-gray hover:bg-light-lilac hover:text-black-mauve"}`}
+            className={`${pageClass} ${item === page ? "bg-surface-inverse text-foreground-inverse" : "bg-surface text-muted hover:bg-surface-hover hover:text-foreground"}`}
           >
             {item}
           </Link>
         ),
       )}
       {page < pageCount ? (
-        <Link href={href(page + 1)} aria-label="Page suivante" className="text-black-mauve">
+        <Link href={href(page + 1)} aria-label="Page suivante" className="text-foreground">
           <ArrowRight />
         </Link>
       ) : (

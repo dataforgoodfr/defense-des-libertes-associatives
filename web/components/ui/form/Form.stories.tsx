@@ -9,7 +9,7 @@ const meta = preview.meta({
   title: "Components/Form",
   decorators: [
     (Story) => (
-      <div className="bg-black-mauve p-10 rounded-card">
+      <div className="bg-surface-inverse p-10 rounded-card">
         <Story />
       </div>
     ),
@@ -56,7 +56,7 @@ export const RadioInput = meta.story({
   name: "Radio",
   render: () => (
     <fieldset className="flex flex-col gap-1">
-      <legend className="text-p2 text-white-gray">
+      <legend className="text-p2 text-foreground-inverse">
         Etes-vous directement concerné.e ?
       </legend>
       <div className="flex gap-16 pt-4">
@@ -86,7 +86,7 @@ export const FullForm = meta.story({
         placeholder="Ex : 44000 Nantes"
       />
       <fieldset className="flex flex-col gap-1">
-        <legend className="text-p2 text-white-gray">
+        <legend className="text-p2 text-foreground-inverse">
           Etes-vous directement concerné.e ?
         </legend>
         <div className="flex gap-16 pt-4">
@@ -137,7 +137,7 @@ export const FullForm = meta.story({
       <div className="col-span-2 flex items-center justify-center gap-10">
         <button
           type="reset"
-          className="cursor-pointer text-p1 text-white-gray underline"
+          className="cursor-pointer text-p1 text-foreground-inverse underline"
         >
           Réinitialiser
         </button>

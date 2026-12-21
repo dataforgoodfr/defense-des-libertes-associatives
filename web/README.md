@@ -48,7 +48,7 @@ Un dossier par composant dans `components/ui/`, avec deux fichiers :
 
 Storybook trouve les histoires tout seul, il n'y a rien à déclarer.
 
-Les noms (composants, variantes, couleurs) sont en anglais, en minuscules pour les variantes, et décrivent l'apparence plutôt que l'usage : `solid-yellow`, pas `primary`.
+Les noms (composants, variantes, couleurs) sont en anglais, en minuscules pour les variantes. Les variantes décrivent l'usage plutôt que l'apparence : `primary`, pas `solid-yellow`.
 
 ### Ajouter une icône
 
@@ -57,15 +57,26 @@ Les noms (composants, variantes, couleurs) sont en anglais, en minuscules pour l
 
 Elle apparaît dans la page Icons de Storybook sans rien déclarer.
 
-### Ajouter une couleur ou un style de texte
+### Couleurs
+
+Les couleurs sont dans `app/globals.css`, bloc `@theme static`, en deux groupes :
+
+- la **palette** : les couleurs de la maquette, nommées d'après leur apparence (`--color-yellow: #f4f46a;`) ;
+- les **couleurs d'usage** : le rôle de chaque couleur, qui pointe vers la palette (`--color-primary: var(--color-yellow);`).
+
+Les composants utilisent uniquement les couleurs d'usage (`bg-primary`, `text-foreground`, `bg-surface-inverse`…). Pour changer la couleur principale du site, on modifie une seule ligne : `--color-primary`.
+
+Pour ajouter une couleur de la maquette, l'ajouter à la palette, puis, si elle a un nouveau rôle, créer la couleur d'usage qui pointe vers elle. Les deux apparaissent dans Storybook sans rien écrire d'autre.
+
+### Ajouter un style de texte
 
 Dans `app/globals.css`, bloc `@theme static`, par exemple :
 
 ```css
---color-nom: #123456;
+--text-nom: 1rem;
 ```
 
-La couleur est utilisable tout de suite (`bg-nom`, `text-nom`) et apparaît dans Storybook sans rien écrire d'autre.
+Le style est utilisable tout de suite (`text-nom`) et apparaît dans Storybook sans rien écrire d'autre.
 
 ## Docker
 

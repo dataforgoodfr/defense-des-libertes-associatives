@@ -13,7 +13,7 @@ const files = Object.keys(import.meta.glob("../public/icons/*.svg", { query: "?u
 function Tile({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="flex h-24 items-center justify-center rounded-card bg-black-mauve text-white-gray">
+      <div className="flex h-24 items-center justify-center rounded-card bg-surface-inverse text-foreground-inverse">
         {children}
       </div>
       <p className="mt-2 text-p3">{label}</p>

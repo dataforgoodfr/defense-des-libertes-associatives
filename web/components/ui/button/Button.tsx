@@ -2,11 +2,11 @@ import type { ComponentProps } from "react";
 import { ArrowRight } from "../../icons/ArrowRight";
 
 const variants = {
-  "solid-black":
-    "border-transparent bg-black-mauve text-white-gray hover:bg-yellow hover:text-black-mauve",
-  "solid-yellow":
-    "border-transparent bg-yellow text-black-mauve hover:border-yellow hover:bg-black-mauve hover:text-white-gray",
-  "outline-yellow": "border-yellow bg-black-mauve text-white-gray",
+  primary:
+    "border-transparent bg-primary text-foreground hover:border-primary hover:bg-surface-inverse hover:text-foreground-inverse",
+  secondary:
+    "border-transparent bg-surface-inverse text-foreground-inverse hover:bg-primary hover:text-foreground",
+  outline: "border-primary bg-surface-inverse text-foreground-inverse",
 };
 
 type ButtonProps = ComponentProps<"button"> & {
@@ -15,7 +15,7 @@ type ButtonProps = ComponentProps<"button"> & {
 };
 
 export function Button({
-  variant = "solid-yellow",
+  variant = "primary",
   icon = true,
   className = "",
   children,

@@ -8,7 +8,7 @@ const meta = preview.meta({ title: "Components/Navigation" });
 function BurgerDemo() {
   const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-card bg-black-mauve p-10">
+    <div className="rounded-card bg-surface-inverse p-10">
       <Burger open={open} onClick={() => setOpen(!open)} />
     </div>
   );
@@ -22,7 +22,7 @@ export const BurgerButton = meta.story({
 export const MenuLink = meta.story({
   name: "Menu item",
   render: () => (
-    <div className="max-w-lg rounded-card bg-black-mauve p-5">
+    <div className="max-w-lg rounded-card bg-surface-inverse p-5">
       <MenuItem href="#" title="Comprendre les atteintes">
         Qu’entend-on par atteintes aux libertés culturelles ? Comment sont définies ces atteintes ?
       </MenuItem>
