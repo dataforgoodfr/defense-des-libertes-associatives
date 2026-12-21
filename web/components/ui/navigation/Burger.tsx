@@ -10,7 +10,7 @@ export function Burger({ open = false, ...props }: BurgerProps) {
       type="button"
       aria-expanded={open}
       aria-label={open ? "Fermer le menu" : "Ouvrir le menu"}
-      className="group flex h-7 w-10 cursor-pointer flex-col items-end justify-between text-yellow"
+      className={`group flex h-7 w-10 cursor-pointer flex-col items-end justify-between text-yellow ${className}`}
       {...props}
     >
       <span className={`${bar} w-10 ${open ? "translate-y-3 rotate-45" : ""}`} />
