@@ -26,7 +26,7 @@ Ce qui dépend du moteur de base de données est rassemblé ici, pour
 qu'un changement de moteur (PostgreSQL...) se fasse surtout dans ce
 fichier : ouverture, verrous, lecture de la structure (`tables`,
 `table_existe`, `colonnes`), expressions de date (`expr_jour`,
-`expr_semaine`, `expr_mois`). Ailleurs, préférer la syntaxe commune
+`expr_ecart_jours`). Ailleurs, préférer la syntaxe commune
 aux deux moteurs : `INSERT ... ON CONFLICT (...) DO NOTHING / DO
 UPDATE` plutôt que `INSERT OR IGNORE / OR REPLACE`, `RETURNING id`
 plutôt que `cursor.lastrowid`. Analyse : docs/revue-sqlite.md § 7.
@@ -174,17 +174,6 @@ def colonnes(conn, table):
 def expr_jour(colonne):
     """Expression SQL : jour « AAAA-MM-JJ » d'une colonne de date."""
     return f"strftime('%Y-%m-%d', {colonne})"
-
-
-def expr_semaine(colonne):
-    """Expression SQL : semaine « AAAA-SS » d'une colonne de date
-    (semaines commençant le lundi, numérotées comme %W de SQLite)."""
-    return f"strftime('%Y-%W', {colonne})"
-
-
-def expr_mois(colonne):
-    """Expression SQL : mois « AAAA-MM » d'une colonne de date."""
-    return f"strftime('%Y-%m', {colonne})"
 
 
 def expr_ecart_jours(colonne_fin, colonne_debut):

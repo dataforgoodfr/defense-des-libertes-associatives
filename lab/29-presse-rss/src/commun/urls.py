@@ -160,7 +160,9 @@ _DATE_AAAAMMJJ = re.compile(r"^(?:19|20)\d{2}(?:0[1-9]|1[0-2])"
                             r"(?:0[1-9]|[12]\d|3[01])$")
 
 
-def _domaine(url):
+def domaine(url):
+    """Domaine d'une URL, sans « www. », « m. » ni « amp. »
+    (ex. « lemonde.fr »)."""
     try:
         hote = (urllib.parse.urlsplit(url).hostname or "").lower()
     except ValueError:
@@ -169,11 +171,6 @@ def _domaine(url):
         if hote.startswith(prefixe):
             hote = hote[len(prefixe):]
     return hote
-
-
-def domaine(url):
-    """Domaine d'une URL, sans « www. » (ex. « lemonde.fr »)."""
-    return _domaine(url)
 
 
 def extraire_id_editeur(url):
@@ -187,9 +184,9 @@ def extraire_id_editeur(url):
         chemin = urllib.parse.urlsplit(u).path or ""
     except ValueError:
         return ""
-    domaine = _domaine(u)
+    dom_url = domaine(u)
     for dom, motif in MOTIFS_ID_PAR_DOMAINE:
-        if domaine == dom or domaine.endswith("." + dom):
+        if dom_url == dom or dom_url.endswith("." + dom):
             if motif is None:
                 return ""
             m = re.search(motif, chemin)

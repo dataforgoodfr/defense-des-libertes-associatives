@@ -4,17 +4,10 @@ progression des traitements longs
 ==================================================================
 
 Chaque ligne est horodatée (heure locale), affichée dans la console ET
-ajoutée au fichier de l'opération en cours, un fichier par opération
-et par mois dans <dépôt>/monitoring/ :
-
-  poller_AAAA-MM.log       polling, scraping (polling/poller.py)
-  scoring_AAAA-MM.log      scoring, extraction (nlp_scoring.py),
-                           apprentissage (entrainer_score.py)
-  migration_AAAA-MM.log    création / migration de la base
-                           (init_base.py, maj_base.py)
-  referentiels_AAAA-MM.log communes, fournisseurs, Google actualités
-  nettoyage_AAAA-MM.log    scripts de nettoyage/
-  rapports_AAAA-MM.log     rapports_validation.py
+ajoutée au fichier de l'opération en cours : un fichier par opération
+et par mois dans lab/29-presse-rss/monitoring/, nommé
+<operation>_AAAA-MM.log (poller, scoring, migration, referentiels,
+nettoyage, rapports).
 
 Usage dans un script :
     from commun import journal as JOURNAL
@@ -36,8 +29,8 @@ remonte un long journal :
 Chaque script configuré se termine par un séparateur de niveau 1
 avec sa durée (enregistré par configurer()).
 
-Un module utilisé comme bibliothèque (nlp_scoring appelé par le poller)
-écrit dans le fichier de l'opération qui l'a appelé : c'est le main()
+Un module utilisé comme bibliothèque par un autre script écrit dans le
+fichier de l'opération qui l'a appelé : c'est le main()
 lancé qui choisit l'opération. Sans configurer(), les traces vont
 seulement à la console.
 

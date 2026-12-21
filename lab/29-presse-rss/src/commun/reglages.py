@@ -5,15 +5,15 @@ reglages.py — lecture des fichiers de configuration externes (config/)
 Usage : from commun import reglages as REGLAGES ; REGLAGES.charger("poller")
 
 Les réglages métier modifiables sans toucher au code sont dans des
-fichiers TOML du dossier config/ du travail (lab/29-presse-rss/config/ ; format lisible,
-commentaires autorisés ; lu par la bibliothèque standard, tomllib) :
+fichiers TOML du dossier config/ du travail (lab/29-presse-rss/config/ ;
+format lisible, commentaires autorisés ; lu par la bibliothèque
+standard, tomllib) :
 
   config/poller.toml            réglages du poller (réseau, scraping,
                                 Google actualités)
-  config/parametres.toml        mode de travail (mise au point /
-                                production), confiances retenues,
-                                contrôle du périmètre
-  config/lexique_score.toml     mots-clés du score de détection v2
+  config/parametres.toml        seuils de détection, confiances
+                                retenues, contrôle du périmètre
+  config/lexique_score.toml     mots-clés du score de détection
   config/lexique_perimetre.toml pays, médias étrangers, repères
                                 français (contrôle du périmètre)
   config/lexiques_extraction.toml  lexiques de l'extraction des champs

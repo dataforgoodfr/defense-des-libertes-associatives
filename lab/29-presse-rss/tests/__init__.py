@@ -5,7 +5,7 @@
 
 Le dossier src/ est ajouté ici au chemin de recherche des imports : ce
 fichier est lu avant tout module de test, quel que soit l'ordre de
-leurs imports (from polling ..., from tests import commun)."""
+leurs imports (from commun ..., from tests import commun)."""
 
 import os
 import sys

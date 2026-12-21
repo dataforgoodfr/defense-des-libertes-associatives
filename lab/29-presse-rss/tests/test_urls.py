@@ -6,7 +6,7 @@ pas un identifiant)."""
 import unittest
 
 from commun import urls as URLS
-from tests import commun  # noqa: F401  (racine du dépôt dans le chemin de recherche)
+from tests import commun  # noqa: F401  (src/ dans le chemin de recherche)
 
 
 class TestNormaliserUrl(unittest.TestCase):

@@ -186,8 +186,4 @@ data/
 output/
 monitoring/
 # notes et essais locaux
-reflexions.txt
-resultats_*/
-_old/
-reference_data/
 .vscode/
