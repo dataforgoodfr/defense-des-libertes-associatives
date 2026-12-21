@@ -77,8 +77,8 @@ def reference(title, values, extra_fields=()):
 MOIS = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août",
         "Septembre", "Octobre", "Novembre", "Décembre"]
 
-# Decided on 2026-10-25: "Validé" means published on the site; the SMA history is imported as "À valider".
-STATUTS = ["Brouillon", "Suggestion", "À valider", "Validé", "Archivé"]
+# Decided on 2026-12-16: "Validé" means published on the site; "À valider" means pending validation after submission by user admin or editor; the SMA history is imported as "Brouillon" only in import script.
+STATUTS = ["Brouillon", "À valider", "Validé", "Archivé"]
 
 FAMILLES = ["Extrême droite", "Droite", "Centre", "Gauche", "Écologiste", "Autre", "Inconnue"]
 
@@ -178,7 +178,7 @@ TABLES = [
         "title": "cas", "display": "Titre",
         "fields": [
             text("Titre", "titre"),
-            single_select("Statut", "statut", STATUTS, default="à valider"),
+            single_select("Statut", "statut", STATUTS),
             number("Année", "annee"),
             single_select("Mois", "mois", MOIS),
             number("Jour", "jour"),  # optional, filled when known
