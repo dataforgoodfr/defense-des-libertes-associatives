@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 from commun import journal as JOURNAL
-from tests import commun  # noqa: F401  (journaux des tests dans un dossier temporaire)
+from tests import commun
 
 
 class TestJournal(unittest.TestCase):
@@ -74,6 +74,20 @@ class TestJournal(unittest.TestCase):
         self.assertEqual(JOURNAL.duree_lisible(135), "2 min 15 s")
         self.assertEqual(JOURNAL.duree_lisible(4000), "1 h 06 min")
         self.assertEqual(JOURNAL.nombre(10399), "10 399")
+
+    def test_script_ecrit_dans_son_fichier(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc, sortie = commun.lancer_py("data_ref/init_base.py", "--db",
+                                          os.path.join(d, "b.db"))
+            self.assertEqual(rc, 0, sortie)
+        fichiers = glob.glob(os.path.join(commun.DOSSIER_JOURNAUX,
+                                          "migration_*.log"))
+        self.assertTrue(fichiers)
+        with open(fichiers[0], encoding="utf-8") as f:
+            contenu = f.read()
+        self.assertIn("[DÉBUT] init_base.py", contenu)
+        # séparateur de fin de script, avec sa durée
+        self.assertRegex(contenu, r"=+ FIN : init_base\.py \(\d+ s\) =+")
 
 
 if __name__ == "__main__":
