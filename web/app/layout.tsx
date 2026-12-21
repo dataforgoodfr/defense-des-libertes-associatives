@@ -1,11 +1,6 @@
 import type { Metadata } from "next";
-import { Host_Grotesk } from "next/font/google";
+import { hostGrotesk } from "./fonts";
 import "./globals.css";
-
-const hostGrotesk = Host_Grotesk({
-  variable: "--font-host-grotesk",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "Défense des libertés associatives",
