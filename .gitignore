@@ -179,3 +179,15 @@ data/
 *.dump
 *.db
 *.sqlite
+
+# ---- propre à ce dépôt (en plus des règles du dépôt Data for Good) ----
+# dossiers créés par les scripts de chaque travail (base, rapports,
+# journaux) : jamais versionnés, à tous les niveaux
+output/
+monitoring/
+# notes et essais locaux
+reflexions.txt
+resultats_*/
+_old/
+reference_data/
+.vscode/
