@@ -33,6 +33,6 @@ Ce schéma est plus simple à maintenir et à faire évoluer que les tables de N
 - Il faut `CREATEROLE` sur l'add-on de production et sur tout add-on vers lequel on restaure. Après une restauration, `installer.py --droits` remet les utilisateurs et leurs droits.
 - Il n'y a pas encore d'outil de migration : l'ordre et l'historique des migrations se suivent à la main.
 - Les cas éventuellement saisis dans la base créée par [001](001-structure-de-la-base-en-code.md) sont à recopier dans `cas`. Ce n'est pas scripté.
-- Questions ouvertes à poser au support Clever Cloud : connexion des deux utilisateurs par le proxy, serveur partagé ou non (noms de rôle), nombre de connexions.
+- Questions ouvertes : Clever Cloud autorise-t-il la connexion d'utilisateurs créés par nos soins depuis l'extérieur ? Comment mettre en place ce système sur l'environnement de Dev, qui semble être un environnement partagé ? Combien de connexions NocoDB va-t-il créer si nous avons trop de rôles différents ?
 
 Voir `nocodb/PERMISSIONS.md`, `nocodb/README.md`, `nocodb/SAUVEGARDE.md` et `nocodb/postgres/`.
