@@ -4,6 +4,9 @@ lancement ; un chemin relatif part du dossier du travail, un chemin
 absolu est gardé tel quel."""
 
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -39,6 +42,24 @@ class TestChemins(unittest.TestCase):
             self.assertEqual(CHEMINS.chemin_a_creer(p), p)
             open(p, "w").close()
             self.assertEqual(CHEMINS.resoudre_chemin_base(p), (p, True, [p]))
+
+    def test_init_base_lance_depuis_data_ref(self):
+        """Lancé depuis src/data_ref/, init_base crée la base sous
+        <dossier du travail>/output (sous-dossier de test, nettoyé
+        ensuite)."""
+        relatif = os.path.join("output", "test_chemins_tmp", "b.db")
+        attendu = os.path.join(commun.RACINE, relatif)
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-B", "init_base.py", "--db", relatif],
+                cwd=os.path.join(commun.SRC, "data_ref"), env=commun.ENV,
+                capture_output=True, text=True, encoding="utf-8", timeout=60)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertTrue(os.path.exists(attendu))
+            self.assertFalse(os.path.exists(
+                os.path.join(commun.SRC, "data_ref", relatif)))
+        finally:
+            shutil.rmtree(os.path.dirname(attendu), ignore_errors=True)
 
 
 if __name__ == "__main__":

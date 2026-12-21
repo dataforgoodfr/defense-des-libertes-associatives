@@ -8,7 +8,7 @@ Démarche prévue : lire les flux RSS, sitemaps et recherches Google actualités
 
 ## Contenu actuel
 
-Le travail arrive par petites PR successives. Celle-ci pose le **socle commun** (`src/commun/`), sur lequel s'appuieront toutes les suivantes :
+Le travail arrive par petites PR successives. **Socle commun** (`src/commun/`), sur lequel s'appuient toutes les suivantes :
 
 | Module | Rôle |
 |---|---|
@@ -19,11 +19,26 @@ Le travail arrive par petites PR successives. Celle-ci pose le **socle commun** 
 | `journal.py` | Traces horodatées en console et dans un fichier mensuel par opération (`monitoring/`), progression des traitements longs |
 | `reglages.py` | Lecture des réglages modifiables sans toucher au code (fichiers TOML de `config/`) |
 
+**Base de données** (`src/data_ref/`) :
+
+| Module | Rôle |
+|---|---|
+| `init_base.py` | Création d'une base vide ; le schéma y est commenté table par table, et détaillé dans [`docs/schema-base.md`](docs/schema-base.md) |
+| `orientations.py` | Orientations politiques écrites à la création de la base |
+
 Bibliothèque standard uniquement, Python 3.12 ou plus.
 
 ## Comment lancer
 
-Les tests, depuis `lab/29-presse-rss/` :
+Depuis `lab/29-presse-rss/`, créer une base vide (`lab/data/libertes_culturelles.db` par défaut, ou `--db CHEMIN`) :
+
+```
+uv run python src/data_ref/init_base.py
+```
+
+Une base existante n'est jamais écrasée, sauf avec `--recommencer` (données perdues).
+
+Les tests :
 
 ```
 uv run python -m unittest discover -s tests -t .
