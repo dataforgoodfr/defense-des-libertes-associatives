@@ -1,26 +1,61 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@theme static {
+  /* Palette */
+  --color-white-gray: #f7f1f9;
+  --color-black-mauve: #1e1c1e;
+  --color-yellow: #f4f46a;
+  --color-dark-yellow: #e9e96e;
+  --color-purple-gray: #c3a6cc;
+  --color-light-lilac: #e8d0f0;
+  --color-light-gray: #c0bbc1;
+  --color-lilac-white: #fefcff;
+  --color-white: #ffffff;
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  /* Couleurs d'usage */
+  --color-primary: var(--color-yellow);
+  --color-background: var(--color-lilac-white);
+  --color-foreground: var(--color-black-mauve);
+  --color-foreground-inverse: var(--color-white-gray);
+  --color-surface: var(--color-white-gray);
+  --color-surface-hover: var(--color-light-lilac);
+  --color-surface-inverse: var(--color-black-mauve);
+  --color-muted: var(--color-purple-gray);
+  --color-placeholder: var(--color-light-gray);
+  --color-border: var(--color-light-lilac);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --font-sans: var(--font-host-grotesk);
+  --text-h0: 5rem;
+  --text-h0--line-height: normal;
+  --text-h0--font-weight: 800;
+  --text-h1: 3.75rem;
+  --text-h1--line-height: normal;
+  --text-h1--font-weight: 800;
+  --text-h2: 2rem;
+  --text-h2--line-height: normal;
+  --text-h2--font-weight: 800;
+  --text-h3: 1.25rem;
+  --text-h3--line-height: normal;
+  --text-h3--font-weight: 800;
+  --text-h4: 1rem;
+  --text-h4--line-height: normal;
+  --text-h4--font-weight: 800;
+  --text-h5: 0.75rem;
+  --text-h5--line-height: normal;
+  --text-h5--font-weight: 800;
+  --text-p1: 1.25rem;
+  --text-p1--line-height: normal;
+  --text-p2: 1rem;
+  --text-p2--line-height: normal;
+  --text-p3: 0.75rem;
+  --text-p3--line-height: normal;
+  --text-p4: 0.625rem;
+  --text-p4--line-height: normal;
+  --radius-card: 0.75rem;
+  --shadow-lilac: 2px 4px 4px rgb(215 94 255 / 0.2);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-background);
+  color: var(--color-foreground);
 }

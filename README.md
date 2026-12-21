@@ -20,6 +20,7 @@ Base des atteintes aux libertés culturelles recensées par le [SMA](https://www
 | `nocodb/schema/` | Scripts qui créent et font évoluer le schéma de la base (voir `nocodb/schema/README.md`) |
 | `decisions-architecture/` | Journal des décisions d'architecture (ADR), une par fichier |
 | `lab/` | Travaux du Lab (détection et plaidoyer), un dossier par issue (voir `lab/README.md`) |
+| `web/` | Site public en Next.js et design system dans Storybook (voir `web/README.md`) |
 
 ## Installation
 
