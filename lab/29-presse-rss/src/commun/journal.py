@@ -58,9 +58,20 @@ _FIN_ENREGISTREE = False
 LARGEUR_SEPARATEUR = 20       # caractères de chaque côté du titre
 
 
+def _sorties_utf8():
+    """Console en UTF-8 : sous Windows, un caractère hors de la page de
+    codes de la console interromprait le script."""
+    for sortie in (sys.stdout, sys.stderr):
+        try:
+            sortie.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
 def configurer(operation, dossier=None):
     """Choisit le fichier de l'opération (monitoring/<operation>_AAAA-MM.log)
     et y note le lancement (script, options)."""
+    _sorties_utf8()
     global _OPERATION, DOSSIER
     _OPERATION = operation
     if dossier and not os.environ.get(VARIABLE_DOSSIER):
